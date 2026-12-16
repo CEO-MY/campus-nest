@@ -1,0 +1,241 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  STUDENT
+  AGENT
+  HOSTEL_MANAGER
+  ADMIN
+}
+
+enum VerificationStatus {
+  UNVERIFIED
+  VERIFIED
+  REJECTED
+}
+
+enum RoomPeriod {
+  SEMESTER
+  YEAR
+}
+
+enum AvailabilityStatus {
+  AVAILABLE
+  TAKEN
+  RESERVED
+}
+
+enum ListingSource {
+  AGENT
+  HOSTEL_MANAGER
+}
+
+enum EscrowStatus {
+  HELD_IN_ESCROW
+  CLEARED
+  SWEPT
+  REFUNDED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+}
+
+model User {
+  id              String         @id @default(uuid())
+  phone           String         @unique // Formatted with +233 (e.g., +233241234567)
+  role            Role           @default(STUDENT)
+  isVerifiedAgent Boolean        @default(false)
+  isOnDuty        Boolean        @default(true)
+  fullName        String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  // Relations
+  hostelsCreated Hostel[]       @relation("CreatedHostels")
+  hostelsClaimed Hostel[]       @relation("ClaimedHostels")
+  rooms          Room[]         @relation("AgentRooms")
+  hostelClaims   HostelClaim[]
+  contactEvents  ContactEvent[]
+  bookings       Booking[]      @relation("StudentBookings")
+
+  @@index([phone])
+}
+
+model Hostel {
+  id                 String             @id @default(uuid())
+  name               String
+  slug               String             @unique
+  addressDescription String             // Landmark or local directions (e.g. "Behind UPSA Main Gate")
+  campusVicinity     String             @default("UPSA") // e.g. "UPSA", "UG-Legon", "Pentagon"
+  latitude           Float              // For distance calculation (UPSA: 5.6517)
+  longitude          Float              // For distance calculation (UPSA: -0.1683)
+  verificationStatus VerificationStatus @default(UNVERIFIED)
+  coverImage         String?
+
+  createdById        String?
+  createdBy          User?              @relation("CreatedHostels", fields: [createdById], references: [id])
+  claimedById        String?
+  claimedBy          User?              @relation("ClaimedHostels", fields: [claimedById], references: [id])
+  managerInviteCode  String?            @unique
+  momoPayoutAccount        String?
+  bankPayoutAccount        String?
+  momoNumber               String?
+  momoNetwork              String?
+  momoAccountName          String?
+  bankCode                 String?
+  bankAccountNumber        String?
+  bankAccountName          String?
+  paystackMomoRecipient    String?
+  paystackBankRecipient    String?
+
+  rooms              Room[]
+  claims             HostelClaim[]
+  contactEvents      ContactEvent[]
+  bookings           Booking[]
+
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  @@index([verificationStatus])
+  @@index([campusVicinity])
+}
+
+model Room {
+  id                 String             @id @default(uuid())
+  hostelId           String
+  hostel             Hostel             @relation(fields: [hostelId], references: [id], onDelete: Cascade)
+  
+  roomType           String             // e.g. "1-in-a-room", "2-in-a-room", "3-in-a-room", "4-in-a-room"
+  price              Float              // in Ghana Cedis (GHS)
+  pricePeriod        RoomPeriod         @default(YEAR)
+  capacity           Int                @default(1)
+  availableBeds      Int                @default(1)
+  genderPreference   String             @default("any") // "male", "female", "mixed", "any"
+  amenities          String[]           @default([]) // e.g. ["AC", "Self-Contained", "Water Flow", "Backup Generator", "Wifi"]
+  photos             String[]           @default([]) // URLs or paths
+  videos             String[]           @default([]) // Short walkthrough video URLs or data URIs
+  
+  availabilityStatus AvailabilityStatus @default(AVAILABLE)
+  source             ListingSource      @default(AGENT)
+  agentId            String?
+  agent              User?              @relation("AgentRooms", fields: [agentId], references: [id])
+
+  inspectedEcgMeter  Boolean            @default(false)
+  inspectedWaterFlow Boolean            @default(false)
+  inspectedSecurity  Boolean            @default(false)
+  inspectionNotes    String?
+  inspectedAt        DateTime?
+
+  lastUpdatedAt      DateTime           @default(now()) // Bumped whenever agent taps "Still Available"
+  archivedAt         DateTime?
+  createdAt          DateTime           @default(now())
+
+  contactEvents      ContactEvent[]
+  bookings           Booking[]
+
+  @@index([hostelId])
+  @@index([availabilityStatus, price])
+  @@index([lastUpdatedAt])
+  @@index([archivedAt])
+}
+
+model ContactEvent {
+  id             String    @id @default(uuid())
+  roomId         String
+  room           Room      @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  hostelId       String
+  hostel         Hostel    @relation(fields: [hostelId], references: [id], onDelete: Cascade)
+  userId         String?
+  user           User?     @relation(fields: [userId], references: [id])
+  
+  contactType    String    // "WHATSAPP" or "CALL"
+  userSessionId  String?   // Anonymous visitor cookie/token
+  createdAt      DateTime  @default(now())
+
+  @@index([roomId])
+  @@index([contactType])
+  @@index([createdAt])
+}
+
+model HostelClaim {
+  id               String    @id @default(uuid())
+  hostelId         String
+  hostel           Hostel    @relation(fields: [hostelId], references: [id], onDelete: Cascade)
+  managerId        String
+  manager          User      @relation(fields: [managerId], references: [id], onDelete: Cascade)
+
+  status           String    @default("PENDING") // PENDING, APPROVED, REJECTED
+  ghanaCardNumber  String?
+  officePhone      String?
+  momoMerchantName String?
+  proofNotes       String?
+  reviewedAt       DateTime?
+  createdAt        DateTime  @default(now())
+
+  @@index([hostelId, status])
+  @@index([managerId])
+}
+
+model Booking {
+  id               String        @id @default(uuid())
+  reference        String        @unique
+  gatewayReference String?       @unique
+  porterPin        String
+  roomId           String
+  room             Room          @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  hostelId         String
+  hostel           Hostel        @relation(fields: [hostelId], references: [id], onDelete: Restrict)
+  studentId        String?
+  student          User?         @relation("StudentBookings", fields: [studentId], references: [id])
+  studentName      String?
+  studentPhone     String
+  term             String        @default("full") // "full" | "semester"
+  rentAmount       Float
+  scoutFee         Float         @default(60)
+  totalAmount      Float
+  paymentMethod    String        // e.g. "MTN MoMo", "Telecel Cash", "AT Money"
+  paymentStatus    PaymentStatus @default(PAID)
+  escrowStatus     EscrowStatus  @default(HELD_IN_ESCROW)
+  keyHandedOverAt   DateTime?
+  sweptAt           DateTime?
+  sweepRail         String?
+  transferReference String?
+  payoutStatus      String?
+  refundStatus      String?
+  refundReason      String?
+  refundRequestedAt DateTime?
+  refundedAt        DateTime?
+  refundReference   String?
+  expiresAt         DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  @@index([hostelId, escrowStatus])
+  @@index([porterPin])
+  @@index([studentId])
+  @@index([paymentStatus, expiresAt])
+}
+
+model OtpVerification {
+  id             String   @id @default(uuid())
+  phone          String   @unique
+  codeHash       String
+  expiresAt      DateTime
+  failedAttempts Int      @default(0)
+  sendCount      Int      @default(1)
+  windowStart    DateTime @default(now())
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([expiresAt])
+}
