@@ -1,4 +1,4 @@
-﻿-- CreateEnum
+-- CreateEnum
 CREATE TYPE "Role" AS ENUM ('STUDENT', 'AGENT', 'HOSTEL_MANAGER', 'ADMIN');
 
 -- CreateEnum
