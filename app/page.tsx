@@ -241,8 +241,8 @@ export default function StudentHomeDiscovery() {
           <div className="absolute inset-0 -z-10 bg-gradient-to-r from-slate-950/95 via-slate-950/75 to-slate-950/30" />
           <div className="mx-auto max-w-[1440px] px-margin pb-14 pt-10 text-white sm:pb-16 sm:pt-14">
             <p className="mb-2 text-xs font-bold uppercase tracking-[0.18em] text-amber-300">CampusNest · UPSA</p>
-            <h1 className="max-w-2xl font-editorial-serif text-4xl font-bold leading-tight sm:text-5xl">Find your hostel near UPSA</h1>
-            <p className="mt-3 max-w-lg text-sm leading-relaxed text-slate-200 sm:text-base">Explore rooms by area, budget and the distance that suits your campus day.</p>
+            <h1 className="max-w-2xl font-editorial-serif text-4xl font-bold leading-tight sm:text-5xl">Find your campus home</h1>
+            <p className="mt-3 max-w-lg text-sm leading-relaxed text-slate-200 sm:text-base">Discover verified hostels near UPSA that fit your budget and preferred location.</p>
           </div>
         </section>
         <div className="relative z-10 mx-auto -mt-7 max-w-[1440px] px-margin">
