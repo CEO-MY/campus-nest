@@ -1174,10 +1174,6 @@ export default function StudentHomeDiscovery() {
               </h4>
               <ul className="space-y-space-xs font-body-sm text-body-sm text-on-surface-variant">
                 <li><Link className="hover:text-secondary transition-colors" href="/?campus=upsa">UPSA (Accra / Legon East)</Link></li>
-                <li><Link className="hover:text-secondary transition-colors" href="/?campus=ug">University of Ghana (Legon)</Link></li>
-                <li><Link className="hover:text-secondary transition-colors" href="/?campus=knust">KNUST (Kumasi)</Link></li>
-                <li><a className="hover:text-secondary transition-colors" href="#how-escrow-works">Escrow Protection Guide</a></li>
-                <li><a className="hover:text-secondary transition-colors" href="#top">Back to Top ↑</a></li>
               </ul>
             </div>
 
