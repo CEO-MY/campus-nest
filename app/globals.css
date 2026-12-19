@@ -1,4 +1,16 @@
 @import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/plus-jakarta-sans";
+@import "@fontsource-variable/playfair-display";
+@import "@fontsource-variable/playfair-display/wght-italic.css";
+@import "@fontsource-variable/jetbrains-mono";
+
+:root {
+  --font-inter: "Inter Variable";
+  --font-plus-jakarta: "Plus Jakarta Sans Variable";
+  --font-playfair: "Playfair Display Variable";
+  --font-jetbrains-mono: "JetBrains Mono Variable";
+}
 
 @theme {
   --color-secondary: #006c4a;

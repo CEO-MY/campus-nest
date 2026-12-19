@@ -3,72 +3,14 @@
 import { useEffect, useRef, useState, useMemo } from "react";
 import Link from "next/link";
 import { CampusNestIcon } from "@/components/Logo";
-import { formatCampusProximity, formatGHS, formatRelativeTime } from "@/lib/utils";
-import { getCachedRooms, saveCachedRooms } from "@/lib/offline-cache";
+import { formatGHS, formatRelativeTime } from "@/lib/utils";
+import { saveCachedRooms } from "@/lib/offline-cache";
 import { AppIcon } from "@/components/AppIcon";
 import { PublicTopBar } from "@/components/PublicTopBar";
 import { CustomSelect, SelectOption } from "@/components/CustomSelect";
+import { HostelDiscoveryFilters } from "@/components/HostelDiscoveryFilters";
+import { DiscoveryFilters, EMPTY_DISCOVERY_FILTERS, METERS_PER_WALK_MINUTE, upsaDistanceMeters } from "@/lib/hostel-discovery";
 import { SUPPORT_EMAIL, SUPPORT_WHATSAPP_DISPLAY, SUPPORT_WHATSAPP_URL } from "@/lib/support-contact";
-
-const MOVE_IN_TERM_OPTIONS: SelectOption[] = [
-  {
-    value: "Full Academic Year (Sep - May)",
-    label: "Full Academic Year (Sep - May)",
-    description: "Both semesters • Best academic rate",
-    icon: "event",
-  },
-  {
-    value: "First Semester Only (Sep - Dec)",
-    label: "First Semester Only (Sep - Dec)",
-    description: "4-month semester residency",
-    icon: "event",
-  },
-  {
-    value: "Second Semester Only (Jan - May)",
-    label: "Second Semester Only (Jan - May)",
-    description: "5-month spring residency",
-    icon: "event",
-  },
-  {
-    value: "Vacation / Resit Stay",
-    label: "Vacation / Resit Stay",
-    description: "Short modular summer stay",
-    icon: "timer",
-  },
-];
-
-const ROOM_TYPE_OPTIONS: SelectOption[] = [
-  {
-    value: "ALL",
-    label: "All Room Types",
-    description: "Compare every occupancy tier",
-    icon: "bed",
-  },
-  {
-    value: "1-in-a-room",
-    label: "1-in-a-Room (Self-Contained)",
-    description: "Private room with en-suite bath",
-    icon: "bed",
-  },
-  {
-    value: "2-in-a-room",
-    label: "2-in-a-Room",
-    description: "Shared with 1 roommate",
-    icon: "bed",
-  },
-  {
-    value: "3-in-a-room",
-    label: "3-in-a-Room",
-    description: "Shared with 2 roommates",
-    icon: "bed",
-  },
-  {
-    value: "4-in-a-room",
-    label: "4-in-a-Room",
-    description: "Budget 4-bed student suite",
-    icon: "bed",
-  },
-];
 
 const SORT_OPTIONS: SelectOption[] = [
   {
@@ -141,13 +83,8 @@ export default function StudentHomeDiscovery() {
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
   const [totalCount, setTotalCount] = useState(0);
-  const [targetCampus, setTargetCampus] = useState("All Campuses (UPSA & Legon)");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [moveInTerm, setMoveInTerm] = useState("Full Academic Year (Sep - May)");
-  const [roomType, setRoomType] = useState("ALL");
-  const [budgetMax, setBudgetMax] = useState<number>(6500);
-  const [debouncedBudgetMax, setDebouncedBudgetMax] = useState<number>(6500);
-  const [activeFastFilter, setActiveFastFilter] = useState<string | null>(null);
+  const [filters, setFilters] = useState<DiscoveryFilters>(EMPTY_DISCOVERY_FILTERS);
+  const [loadError, setLoadError] = useState(false);
   const [sortBy, setSortBy] = useState("featured");
 
   // Compare Drawer & UI Modals state
@@ -189,102 +126,71 @@ export default function StudentHomeDiscovery() {
     setTimeout(() => setToastMsg(null), 3500);
   };
 
-  // Read ?campus= URL parameter on initial mount
-  useEffect(() => {
-    let active = true;
-    const campusParam = new URLSearchParams(window.location.search)
-      .get("campus")
-      ?.toLowerCase();
-    if (campusParam === "upsa" || campusParam === "ug") {
-      Promise.resolve().then(() => {
-        if (!active) return;
-        setTargetCampus(
-          campusParam === "upsa"
-            ? "UPSA (Legon East / Madina)"
-            : "UG Legon (Legon East / TF)"
-        );
-      });
-    }
-    return () => {
-      active = false;
-    };
-  }, []);
+  const queryString = useMemo(() => {
+    const params = new URLSearchParams({ vicinity: "UPSA", sort: sortBy, limit: "24" });
+    if (filters.area) params.set("area", filters.area);
+    if (filters.walkMinutes) params.set("walkMinutes", filters.walkMinutes);
+    if (filters.minPrice) params.set("minPrice", filters.minPrice);
+    if (filters.maxPrice) params.set("maxPrice", filters.maxPrice);
+    filters.roomTypes.forEach((value) => params.append("roomType", value));
+    filters.amenities.forEach((value) => params.append("amenity", value));
+    return params.toString();
+  }, [filters, sortBy]);
+  const hasActiveFilters = Boolean(filters.area || filters.walkMinutes || filters.minPrice ||
+    filters.maxPrice || filters.roomTypes.length || filters.amenities.length);
 
-  // Debounce budget slider so dragging doesn't flood /api/rooms
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedBudgetMax(budgetMax);
-    }, 200);
-    return () => clearTimeout(timer);
-  }, [budgetMax]);
-
-  // Fetch real rooms from PostgreSQL API (paginated)
-  useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
     async function fetchRooms() {
       setLoading(true);
+      setLoadError(false);
       try {
-        const params = new URLSearchParams();
-        if (debouncedBudgetMax) params.set("maxPrice", debouncedBudgetMax.toString());
-        if (roomType !== "ALL") params.set("roomType", roomType);
-        params.set("page", "1");
-        params.set("limit", "24");
-
-        const res = await fetch(`/api/rooms?${params.toString()}`);
+        const res = await fetch("/api/rooms?" + queryString + "&page=1", { signal: controller.signal });
+        if (!res.ok) throw new Error("Could not load rooms");
         const data = await res.json();
-        if (active && data.rooms) {
+        if (!controller.signal.aborted) {
           setRooms(data.rooms);
-          setPage(data.page || 1);
+          setPage(1);
           setHasMore(Boolean(data.hasMore));
           setTotalCount(data.totalCount ?? data.rooms.length);
           void saveCachedRooms(data.rooms);
         }
-      } catch (err) {
-        console.warn("Using offline cached rooms:", err);
-        const cached = await getCachedRooms<Room>();
-        if (active && cached) {
-          setRooms(cached);
+      } catch {
+        if (!controller.signal.aborted) {
+          setRooms([]);
           setHasMore(false);
-          setTotalCount(cached.length);
+          setTotalCount(0);
+          setLoadError(true);
         }
       } finally {
-        if (active) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     }
-
-    fetchRooms();
-    return () => {
-      active = false;
-    };
-  }, [debouncedBudgetMax, roomType]);
+    void fetchRooms();
+    return () => controller.abort();
+  }, [queryString]);
 
   const handleLoadMore = async () => {
     if (loadingMore || !hasMore) return;
     setLoadingMore(true);
     try {
       const nextPage = page + 1;
-      const params = new URLSearchParams();
-      if (debouncedBudgetMax) params.set("maxPrice", debouncedBudgetMax.toString());
-      if (roomType !== "ALL") params.set("roomType", roomType);
-      params.set("page", String(nextPage));
-      params.set("limit", "24");
-
-      const res = await fetch(`/api/rooms?${params.toString()}`);
+      const res = await fetch("/api/rooms?" + queryString + "&page=" + nextPage);
+      if (!res.ok) throw new Error("Could not load more rooms");
       const data = await res.json();
-      if (data.rooms) {
-        setRooms((prev) => {
-          const seen = new Set(prev.map((r) => r.id));
-          return [...prev, ...data.rooms.filter((r: Room) => !seen.has(r.id))];
-        });
-        setPage(data.page || nextPage);
-        setHasMore(Boolean(data.hasMore));
-        setTotalCount(data.totalCount ?? totalCount);
-      }
+      setRooms((previous) => {
+        const seen = new Set(previous.map((room) => room.id));
+        return [...previous, ...data.rooms.filter((room: Room) => !seen.has(room.id))];
+      });
+      setPage(nextPage);
+      setHasMore(Boolean(data.hasMore));
+      setTotalCount(data.totalCount);
+    } catch {
+      showToast("Could not load more rooms. Please try again.");
     } finally {
       setLoadingMore(false);
     }
   };
-
   // Handle Contact Tap Analytics
   const logContactTap = (roomId: string, hostelId: string, type: "WHATSAPP" | "CALL") => {
     fetch("/api/analytics/contact-tap", {
@@ -308,64 +214,7 @@ export default function StudentHomeDiscovery() {
     });
   };
 
-  // Filtered & sorted rooms
-  const filteredRooms = useMemo(() => {
-    const matched = rooms.filter((r) => {
-      const matchesCampus =
-        targetCampus.startsWith("All") ||
-        (targetCampus.includes("UPSA") &&
-          (r.hostel.campusVicinity.toLowerCase().includes("upsa") ||
-            r.hostel.addressDescription.toLowerCase().includes("upsa") ||
-            r.hostel.addressDescription.toLowerCase().includes("madina") ||
-            r.hostel.addressDescription.toLowerCase().includes("agbogba"))) ||
-        (targetCampus.includes("Legon") &&
-          (r.hostel.addressDescription.toLowerCase().includes("legon") ||
-            r.hostel.name.toLowerCase().includes("prestige") ||
-            r.hostel.name.toLowerCase().includes("tf")));
-
-      const matchesSearch =
-        !searchQuery.trim() ||
-        r.hostel.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        r.hostel.addressDescription.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        r.roomType.toLowerCase().includes(searchQuery.toLowerCase());
-
-      const matchesFastFilter =
-        !activeFastFilter ||
-        (activeFastFilter === "close_to_gate"
-          ? formatCampusProximity(
-              r.hostel.latitude,
-              r.hostel.longitude,
-              r.hostel.campusVicinity
-            ).distanceMeters <= 800
-          : r.amenities.some((a) => a.toLowerCase().includes(activeFastFilter.toLowerCase())));
-
-      return matchesCampus && matchesSearch && matchesFastFilter;
-    });
-
-    if (sortBy === "price_asc") {
-      return [...matched].sort((a, b) => a.price - b.price);
-    }
-    if (sortBy === "price_desc") {
-      return [...matched].sort((a, b) => b.price - a.price);
-    }
-    if (sortBy === "closest") {
-      return [...matched].sort(
-        (a, b) =>
-          formatCampusProximity(
-            a.hostel.latitude,
-            a.hostel.longitude,
-            a.hostel.campusVicinity
-          ).distanceMeters -
-          formatCampusProximity(
-            b.hostel.latitude,
-            b.hostel.longitude,
-            b.hostel.campusVicinity
-          ).distanceMeters
-      );
-    }
-    return matched;
-  }, [rooms, targetCampus, searchQuery, activeFastFilter, sortBy]);
-
+  const filteredRooms = rooms;
   // Compared Room Objects
   const comparedRooms = useMemo(() => {
     return rooms.filter((r) => comparedRoomIds.includes(r.id));
@@ -377,10 +226,6 @@ export default function StudentHomeDiscovery() {
       <PublicTopBar
         activeTab={activeNavTab}
         onSelectSection={handleSelectSection}
-        campusFilter={{
-          value: targetCampus,
-          onChange: setTargetCampus,
-        }}
         compareAction={{
           count: comparedRoomIds.length,
           onClick: () => setShowCompareDrawer((prev) => !prev),
@@ -390,257 +235,39 @@ export default function StudentHomeDiscovery() {
       {/* 🚀 MAIN CONTENT */}
       <main id="top" className="w-full pt-[75px] bg-surface flex-1">
         {/* EDITORIAL HERO + DARK-GLASS DISCOVERY DOCK (SANDWICH LAYOUT) */}
-        <section className="relative w-full overflow-hidden bg-slate-950 min-h-[78svh] lg:min-h-[84svh] flex flex-col justify-between">
-          {/* Real Local Hostel Photograph */}
-          <img
-            src="/images/hostels/photo-1522708323590-d24dbb6b0267.jpg"
-            alt="Verified student residence interior near UPSA and Legon"
-            className="absolute inset-0 h-full w-full object-cover object-center opacity-85"
-          />
-
-          {/* Moody Left-to-Right Editorial Vignette Scrim */}
-          <div
-            className="pointer-events-none absolute inset-0"
-            style={{
-              background:
-                "linear-gradient(105deg, rgba(8,13,24,0.94) 0%, rgba(8,13,24,0.78) 46%, rgba(8,13,24,0.34) 100%)",
-            }}
-          />
-          <div
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-44"
-            style={{
-              background:
-                "linear-gradient(to top, rgba(8,13,24,0.92) 0%, rgba(8,13,24,0.45) 55%, transparent 100%)",
-            }}
-          />
-
-          {/* TOP LAYER: Left-Aligned Editorial Stack */}
-          <div className="relative z-10 mx-auto w-full max-w-[1440px] px-margin pt-12 sm:pt-20 pb-8 flex-1 flex items-center">
-            <div className="max-w-xl space-y-5 text-left">
-              <p className="font-label-mono text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-amber-400">
-                Verified Student Living · UPSA &amp; Legon
-              </p>
-
-              <h1 className="font-editorial-serif text-4xl sm:text-6xl font-bold tracking-tight text-white leading-[1.06] drop-shadow-sm">
-                Hostels Verified
-                <span className="block italic text-amber-400 mt-1">
-                  Before You Pay.
-                </span>
-              </h1>
-
-              <p className="font-body-md sm:font-body-lg text-sm sm:text-base text-slate-200/90 max-w-md leading-relaxed">
-                In-person checked hostels around UPSA, Madina, and East Legon—with confirmed water flow, prepaid meters, and MoMo payment protection until keys are in hand.
-              </p>
-
-              <div className="pt-2 flex flex-wrap items-center gap-4">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const el = document.getElementById("verified-listings");
-                    if (el) el.scrollIntoView({ behavior: "smooth" });
-                  }}
-                  className="inline-flex items-center gap-2.5 bg-amber-400 hover:bg-amber-300 active:scale-[0.99] text-slate-950 font-label-mono text-xs font-extrabold uppercase tracking-[0.14em] px-6 py-3.5 rounded-sm shadow-lg transition-all cursor-pointer"
-                >
-                  <span>Explore Verified Hostels</span>
-                  <AppIcon name="arrow_forward" className="text-[16px]" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleSelectSection("escrow")}
-                  className="text-xs font-semibold text-slate-200 hover:text-amber-300 transition-colors underline underline-offset-4 cursor-pointer"
-                >
-                  How MoMo Protection Works
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* BOTTOM EDGE OF HERO: Slim Dark-Glass Quick Search Strip + Fast Filter Pills */}
-          <div className="relative z-10 mx-auto w-full max-w-[1440px] px-margin pb-8 sm:pb-10">
-            <div className="rounded-xl bg-slate-950/75 backdrop-blur-xl p-2.5 sm:p-3 shadow-2xl border border-white/15 text-white">
-              <div className="grid grid-cols-2 lg:grid-cols-12 gap-2 items-stretch">
-                {/* 1. Hostel or Area */}
-                <div className="col-span-2 lg:col-span-3 flex flex-col justify-center gap-0.5 rounded-lg bg-white/5 px-3.5 py-2 border border-white/10 focus-within:border-amber-400/60 focus-within:bg-white/10 transition-colors">
-                  <span className="font-label-mono text-[10px] uppercase tracking-wider font-semibold text-amber-300 flex items-center gap-1">
-                    <AppIcon name="search" className="text-[13px]" /> Hostel or Area
-                  </span>
-                  <input
-                    aria-label="Hostel or Area"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="e.g. Evandy, TF Hostel, Agbogba..."
-                    className="w-full bg-transparent text-[13px] font-semibold text-white focus:outline-none placeholder:text-slate-400 placeholder:font-normal"
-                    type="text"
-                  />
-                </div>
-
-                {/* 2. Move-in Term */}
-                <div className="col-span-1 lg:col-span-3 flex flex-col justify-center gap-0.5 rounded-lg bg-white/5 hover:bg-white/[0.08] px-3.5 py-2 border border-white/10 focus-within:border-amber-400/60 transition-colors">
-                  <span className="font-label-mono text-[10px] uppercase tracking-wider font-semibold text-slate-300 flex items-center gap-1">
-                    <AppIcon name="event" className="text-[13px]" /> Move-in Term
-                  </span>
-                  <CustomSelect
-                    ariaLabel="Move-in Term"
-                    variant="dark-glass"
-                    align="left"
-                    menuMinWidth={265}
-                    value={moveInTerm}
-                    onChange={setMoveInTerm}
-                    options={MOVE_IN_TERM_OPTIONS}
-                  />
-                </div>
-
-                {/* 3. Room Type */}
-                <div className="col-span-1 lg:col-span-2 flex flex-col justify-center gap-0.5 rounded-lg bg-white/5 hover:bg-white/[0.08] px-3.5 py-2 border border-white/10 focus-within:border-amber-400/60 transition-colors">
-                  <span className="font-label-mono text-[10px] uppercase tracking-wider font-semibold text-slate-300 flex items-center gap-1">
-                    <AppIcon name="bed" className="text-[13px]" /> Room Type
-                  </span>
-                  <CustomSelect
-                    ariaLabel="Room Type"
-                    variant="dark-glass"
-                    align="left"
-                    menuMinWidth={255}
-                    value={roomType}
-                    onChange={setRoomType}
-                    options={ROOM_TYPE_OPTIONS}
-                  />
-                </div>
-
-                {/* 4. Max Budget */}
-                <div className="col-span-1 lg:col-span-2 flex flex-col justify-center gap-1 rounded-lg bg-white/5 px-3.5 py-2 border border-white/10">
-                  <div className="flex items-center justify-between">
-                    <span className="font-label-mono text-[10px] uppercase tracking-wider font-semibold text-slate-300">Budget Max</span>
-                    <span className="font-label-mono text-[12px] font-bold text-amber-400 tabular-nums">{formatGHS(budgetMax)}</span>
-                  </div>
-                  <input
-                    aria-label="Academic Term Budget Range"
-                    className="w-full accent-amber-400 cursor-pointer h-1.5 bg-white/20 rounded-lg"
-                    max="10000"
-                    min="2000"
-                    step="500"
-                    type="range"
-                    value={budgetMax}
-                    onChange={(e) => setBudgetMax(Number(e.target.value))}
-                  />
-                </div>
-
-                {/* 5. Find Rooms CTA */}
-                <div className="col-span-1 lg:col-span-2 flex">
-                  <button
-                    onClick={() => {
-                      const el = document.getElementById("verified-listings");
-                      if (el) el.scrollIntoView({ behavior: "smooth" });
-                    }}
-                    className="group flex h-full min-h-[44px] w-full items-center justify-center gap-1.5 rounded-lg bg-secondary px-3.5 font-label-lg text-[13px] font-bold text-white transition-all duration-150 hover:bg-on-secondary-container active:scale-[0.99] shadow-sm cursor-pointer"
-                    type="button"
-                  >
-                    <span>Find Rooms ({filteredRooms.length})</span>
-                    <AppIcon name="arrow_forward" className="text-[16px] transition-transform duration-150 group-hover:translate-x-1" />
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* Popular Filter Chips */}
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <span className="font-label-mono text-[11px] uppercase tracking-wider text-slate-300 font-semibold mr-1">
-                Quick filters:
-              </span>
-
-              {[
-                { label: "Standby Generator", icon: "bolt", query: "generator" },
-                { label: "Fast WiFi", icon: "wifi", query: "wifi" },
-                { label: "Close to Gate", icon: "directions_walk", query: "close_to_gate" },
-                { label: "CCTV & Security", icon: "lock", query: "cctv" },
-                { label: "Borehole Water", icon: "water_drop", query: "water" },
-              ].map((pill, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => setActiveFastFilter(activeFastFilter === pill.query ? null : pill.query)}
-                  className={`flex items-center gap-1.5 rounded-full border px-3 py-1 font-label-md text-[12px] font-medium backdrop-blur-md transition-all cursor-pointer ${
-                    activeFastFilter === pill.query
-                      ? "border-amber-300 bg-amber-400 text-slate-950 font-bold shadow-sm"
-                      : "border-white/20 bg-slate-950/60 text-slate-100 hover:bg-slate-900/80"
-                  }`}
-                >
-                  <AppIcon name={pill.icon} className="text-[13px]" />
-                  {pill.label}
-                </button>
-              ))}
-
-              {activeFastFilter && (
-                <button
-                  onClick={() => setActiveFastFilter(null)}
-                  className="rounded-full bg-white/90 px-2.5 py-1 text-xs text-error font-semibold underline cursor-pointer"
-                >
-                  Clear Filter
-                </button>
-              )}
-            </div>
+        <section className="relative isolate overflow-hidden bg-slate-950">
+          <img src="/images/hostels/photo-1522708323590-d24dbb6b0267.jpg" alt=""
+            className="absolute inset-0 -z-20 h-full w-full object-cover object-center" />
+          <div className="absolute inset-0 -z-10 bg-gradient-to-r from-slate-950/95 via-slate-950/75 to-slate-950/30" />
+          <div className="mx-auto max-w-[1440px] px-margin pb-14 pt-10 text-white sm:pb-16 sm:pt-14">
+            <p className="mb-2 text-xs font-bold uppercase tracking-[0.18em] text-amber-300">CampusNest · UPSA</p>
+            <h1 className="max-w-2xl font-editorial-serif text-4xl font-bold leading-tight sm:text-5xl">Find your hostel near UPSA</h1>
+            <p className="mt-3 max-w-lg text-sm leading-relaxed text-slate-200 sm:text-base">Explore rooms by area, budget and the distance that suits your campus day.</p>
           </div>
         </section>
-
-        {/* 🛡️ TRUST METRICS STRIP BRIDGING INTO LIGHT MARKETPLACE */}
-        <section className="w-full bg-surface-container-low border-b border-surface-container py-6">
-          <div className="mx-auto max-w-[1440px] px-margin grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <div className="flex flex-col gap-1 rounded-xl border border-surface-container bg-surface-container-lowest p-space-md shadow-xs">
-              <div className="flex items-center gap-1.5 font-label-md text-[12px] font-semibold text-secondary">
-                <AppIcon name="verified" className="text-[16px]" />
-                In-Person Checked
-              </div>
-              <span className="font-headline-md text-[22px] sm:text-[24px] font-bold tracking-tight text-on-surface tabular-nums">100% Real</span>
-              <span className="font-body-sm text-[12px] text-on-surface-variant">Photos &amp; utilities checked on site</span>
-            </div>
-
-            <div className="flex flex-col gap-1 rounded-xl border border-surface-container bg-surface-container-lowest p-space-md shadow-xs">
-              <div className="flex items-center gap-1.5 font-label-md text-[12px] font-semibold text-secondary">
-                <AppIcon name="gpp_good" className="text-[16px]" />
-                Payment Protection
-              </div>
-              <span className="font-headline-md text-[22px] sm:text-[24px] font-bold tracking-tight text-on-surface">Zero Scams</span>
-              <span className="font-body-sm text-[12px] text-on-surface-variant">Full refund if room doesn&apos;t match</span>
-            </div>
-
-            <div className="flex flex-col gap-1 rounded-xl border border-surface-container bg-surface-container-lowest p-space-md shadow-xs">
-              <div className="flex items-center gap-1.5 font-label-md text-[12px] font-semibold text-on-tertiary-container">
-                <AppIcon name="support_agent" className="text-[16px]" />
-                Campus Agents
-              </div>
-              <span className="font-headline-md text-[22px] sm:text-[24px] font-bold tracking-tight text-on-surface tabular-nums">Free Tours</span>
-              <span className="font-body-sm text-[12px] text-on-surface-variant">Walk with an agent from Main Gate</span>
-            </div>
-
-            <div className="flex flex-col gap-1 rounded-xl border border-surface-container bg-surface-container-lowest p-space-md shadow-xs">
-              <div className="flex items-center gap-1.5 font-label-md text-[12px] font-semibold text-on-secondary-container">
-                <AppIcon name="star" className="text-[16px]" />
-                Key-First Release
-              </div>
-              <span className="font-headline-md text-[22px] sm:text-[24px] font-bold tracking-tight text-on-surface tabular-nums">Porter PIN</span>
-              <span className="font-body-sm text-[12px] text-on-surface-variant">Landlord paid after you collect keys</span>
-            </div>
-          </div>
-        </section>
-
-        {/* 🏢 NEIGHBORHOOD RAIL: VERIFIED HOSTELS LISTINGS */}
+        <div className="relative z-10 mx-auto -mt-7 max-w-[1440px] px-margin">
+          <HostelDiscoveryFilters onApply={(next) => {
+            setFilters(next);
+            document.getElementById("verified-listings")?.scrollIntoView({ behavior: "smooth", block: "start" });
+          }} />
+        </div>
         <section id="verified-listings" className="w-full py-space-xl scroll-mt-20">
           <div className="mx-auto max-w-[1440px] px-margin space-y-space-lg">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-space-sm border-b border-surface-container pb-4">
               <div>
                 <div className="flex items-center gap-space-xs font-label-md text-[12px] text-secondary font-semibold">
-                  <span className="h-2 w-2 rounded-full bg-secondary animate-pulse" /> Inspected &amp; Ready to Tour
+                  <span className="h-2 w-2 rounded-full bg-secondary animate-pulse" /> Room listings
                 </div>
                 <h2 className="font-headline-lg text-headline-lg text-on-surface mt-1">
-                  Verified Student Hostels Near UPSA &amp; Legon
+                  Student rooms near UPSA
                 </h2>
                 <p className="font-body-md text-body-md text-on-surface-variant">
-                  Safe, well-lit streets with confirmed water flow, standby generators, and 24/7 hostel security.
+                  Compare available rooms by location, price and amenities.
                 </p>
               </div>
               <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
                 <span className="font-label-md text-[13px] text-secondary font-semibold tabular-nums">
-                  {filteredRooms.length} verified rooms available
+                  {totalCount} verified rooms available
                 </span>
                 <CustomSelect
                   ariaLabel="Sort listings"
@@ -662,25 +289,17 @@ export default function StudentHomeDiscovery() {
                   <div key={i} className="h-96 rounded-xl bg-surface-container-low animate-pulse" />
                 ))}
               </div>
+            ) : loadError ? (
+              <div role="alert" className="rounded-2xl bg-surface-container-low p-8 text-center">
+                <p>We couldn’t load rooms right now.</p>
+                <button type="button" onClick={() => window.location.reload()} className="mt-3 font-semibold text-secondary underline">Try again</button>
+              </div>
             ) : filteredRooms.length === 0 ? (
-              <div className="p-12 text-center bg-surface-container-low rounded-2xl max-w-lg mx-auto">
-                <AppIcon name="hotel" className="text-4xl text-on-surface-variant mb-2" />
-                <h3 className="font-headline-sm text-on-surface">No rooms found matching your filter</h3>
-                <p className="text-sm text-on-surface-variant mt-1 mb-4">
-                  Try adjusting your budget or clearing the fast filter.
-                </p>
-                <button
-                  onClick={() => {
-                    setTargetCampus("All Campuses (UPSA & Legon)");
-                    setBudgetMax(10000);
-                    setRoomType("ALL");
-                    setActiveFastFilter(null);
-                    setSearchQuery("");
-                  }}
-                  className="px-4 py-2 bg-secondary text-white rounded-lg text-xs font-bold"
-                >
-                  Reset Filters
-                </button>
+              <div className="rounded-2xl bg-surface-container-low p-8 text-center">
+                <AppIcon name="hotel" className="mb-2 text-4xl text-on-surface-variant" />
+                <h3 className="font-headline-sm text-on-surface">{hasActiveFilters ? "No rooms match these filters" : "No verified rooms listed yet"}</h3>
+                <p className="mt-1 text-sm text-on-surface-variant">{hasActiveFilters ? "Try a different area, budget or distance." : "Check back as properties are added near UPSA."}</p>
+                {hasActiveFilters && <a href="#hostel-search" className="mt-4 inline-block font-semibold text-secondary underline">Edit filters</a>}
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-space-md">
@@ -691,24 +310,12 @@ export default function StudentHomeDiscovery() {
                     room.hostel.coverImage ||
                     "/images/hostels/photo-1555854877-bab0e564b8d5.jpg";
 
-                  const proximity = formatCampusProximity(
-                    room.hostel.latitude,
-                    room.hostel.longitude,
-                    room.hostel.campusVicinity
-                  );
+                  const distance = upsaDistanceMeters(room.hostel.latitude, room.hostel.longitude);
+                  const proximity = { label: distance === null ? "Distance unavailable" :
+                    "Est. " + Math.max(1, Math.ceil(distance / METERS_PER_WALK_MINUTE)) + " min to UPSA" };
                   const updatedAgo = formatRelativeTime(room.lastUpdatedAt);
-                  const isSemesterFilter = moveInTerm
-                    .toLowerCase()
-                    .includes("semester");
-                  const shownPrice =
-                    isSemesterFilter && room.pricePeriod === "YEAR"
-                      ? Math.round(room.price * 0.535)
-                      : room.price;
-                  const shownPeriod =
-                    isSemesterFilter && room.pricePeriod === "YEAR"
-                      ? "SEMESTER"
-                      : room.pricePeriod;
-                  const topAmenitiesSummary =
+                  const shownPrice = room.price;
+                  const shownPeriod = room.pricePeriod;                  const topAmenitiesSummary =
                     room.amenities.slice(0, 2).join(" • ") || "Verified unit";
 
                   const agentPhone = room.agent?.phone || "+233240001122";
@@ -890,176 +497,24 @@ export default function StudentHomeDiscovery() {
         </section>
 
         {/* 🔒 HOW ESCROW & AGENTS WORK (3 STEPS) */}
-        <section id="how-escrow-works" className="w-full bg-surface-container-low py-space-xl border-y border-surface-container scroll-mt-20">
+        <section id="how-escrow-works" className="scroll-mt-20 border-y border-surface-container bg-surface-container-low py-10">
           <div className="mx-auto max-w-[1440px] px-margin">
-            <div className="max-w-2xl space-y-2">
-              <span className="font-label-mono text-label-mono uppercase text-secondary font-bold">
-                Safety by Architecture
-              </span>
-              <h2 className="font-headline-lg text-headline-lg text-on-surface">
-                How CampusNest Protects Your Tenancy
-              </h2>
-              <p className="font-body-md text-body-md text-on-surface-variant">
-                We removed deceptive middlemen and phantom listings. Your money never touches the landlord until you inspect the room and turn the lock yourself.
-              </p>
-            </div>
-
-            <div className="mt-space-lg grid grid-cols-1 md:grid-cols-3 gap-space-md">
-              <div className="flex flex-col rounded-xl bg-surface-container-lowest p-space-lg shadow-sm border border-surface-container">
-                <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-secondary-container text-on-secondary-container font-headline-sm text-[18px] font-bold border border-secondary/30 tabular-nums">
-                  01
+            <h2 className="font-headline-lg text-on-surface">How CampusNest works</h2>
+            <div className="mt-5 grid gap-4 md:grid-cols-3">
+              {[
+                ["01", "Explore rooms", "Choose an area and budget, then compare available rooms near UPSA."],
+                ["02", "Review the details", "Check the photos, amenities and inspection information for each room."],
+                ["03", "Plan a visit", "Contact the listed agent to confirm availability and arrange a walkthrough."],
+              ].map(([number, title, description]) => (
+                <div key={number} className="rounded-xl border border-surface-container bg-surface-container-lowest p-5">
+                  <span className="text-sm font-bold text-secondary">{number}</span>
+                  <h3 className="mt-2 font-headline-sm text-on-surface">{title}</h3>
+                  <p className="mt-1 text-sm text-on-surface-variant">{description}</p>
                 </div>
-                <h3 className="font-headline-sm text-headline-sm text-on-surface mt-space-md">Search Verified Rooms</h3>
-                <p className="font-body-md text-body-md text-on-surface-variant mt-space-xs">
-                  Every single hostel is in-person inspected. We check shower water pressure, test door deadbolts, measure WiFi speed, and verify clear emergency exits.
-                </p>
-                <div className="mt-space-md inline-flex items-center gap-1.5 rounded-lg border border-secondary/25 bg-secondary-container/20 px-3 py-1.5 font-label-md text-[12px] font-semibold text-secondary w-fit">
-                  <AppIcon name="checklist" className="text-[14px]" />
-                  Full Room &amp; Facility Check
-                </div>
-              </div>
-
-              <div className="flex flex-col rounded-xl bg-surface-container-lowest p-space-lg shadow-sm border border-surface-container">
-                <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-surface-container-highest text-on-surface font-headline-sm text-[18px] font-bold border border-outline-variant/60 tabular-nums">
-                  02
-                </div>
-                <h3 className="font-headline-sm text-headline-sm text-on-surface mt-space-md">Tour with a Campus Agent</h3>
-                <p className="font-body-md text-body-md text-on-surface-variant mt-space-xs">
-                  Meet a certified campus agent at the campus gate. They guide you safely through the neighborhood, show you the actual vacant room, and give candid peer advice.
-                </p>
-                <div className="mt-space-md inline-flex items-center gap-1.5 rounded-lg border border-outline-variant/60 bg-surface-container-low px-3 py-1.5 font-label-md text-[12px] font-semibold text-on-surface w-fit">
-                  <AppIcon name="directions_walk" className="text-[14px]" />
-                  Zero-Pressure Guided Tours
-                </div>
-              </div>
-
-              <div className="flex flex-col rounded-xl bg-surface-container-lowest p-space-lg shadow-sm border border-surface-container">
-                <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-tertiary-fixed text-on-tertiary-fixed font-headline-sm text-[18px] font-bold border border-on-tertiary-fixed/30 tabular-nums">
-                  03
-                </div>
-                <h3 className="font-headline-sm text-headline-sm text-on-surface mt-space-md">Lock Bed with Escrow</h3>
-                <p className="font-body-md text-body-md text-on-surface-variant mt-space-xs">
-                  Pay your holding deposit securely via MTN MoMo, Telecel Cash, or local bank transfer into verified escrow. Funds remain frozen until physical key handoff.
-                </p>
-                <div className="mt-space-md inline-flex items-center gap-1.5 rounded-lg border border-secondary/25 bg-secondary-container/20 px-3 py-1.5 font-label-md text-[12px] font-semibold text-secondary w-fit">
-                  <AppIcon name="lock" className="text-[14px]" />
-                  100% Money-Back Guarantee
-                </div>
-              </div>
-            </div>
-
-            {/* Trust Assurance Box */}
-            <div className="mt-space-lg flex flex-col sm:flex-row items-center justify-between gap-space-md rounded-xl bg-primary-container p-space-md text-on-primary">
-              <div className="flex items-center gap-space-sm">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-secondary/40 bg-secondary text-on-secondary shadow-sm">
-                  <AppIcon name="shield" className="text-[20px]" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h4 className="font-headline-sm text-[15px] font-bold text-on-primary">
-                      Escrow Protection Guarantee
-                    </h4>
-                    <span className="rounded-full bg-secondary/30 px-2 py-0.5 font-label-md text-[10px] font-semibold text-secondary-container border border-secondary/40">
-                      Active Escrow
-                    </span>
-                  </div>
-                  <p className="font-body-sm text-[13px] text-on-primary-container mt-0.5">
-                    If your assigned room does not match verified specs, you get immediate alternate placement or a full refund within 2 hours.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPolicyModal("refund")}
-                className="shrink-0 rounded-lg border border-outline-variant/40 bg-surface-container-lowest px-4 py-2 font-label-md text-[13px] font-semibold text-on-surface hover:bg-surface transition-colors shadow-sm cursor-pointer"
-              >
-                Read Refund Guarantee
-              </button>
+              ))}
             </div>
           </div>
         </section>
-
-        {/* 📚 STUDENT SOCIAL PROOF */}
-        <section className="w-full bg-surface-container-low/70 py-space-xl">
-          <div className="mx-auto max-w-[1440px] px-margin space-y-space-lg">
-            <div className="text-center max-w-xl mx-auto space-y-1">
-              <span className="font-label-mono text-label-mono uppercase text-secondary font-bold">Real Student Experiences</span>
-              <h2 className="font-headline-lg text-headline-lg text-on-surface">Moving to campus with zero panic</h2>
-              <p className="font-body-md text-body-md text-on-surface-variant">
-                How our campus agents and verified listings turned Level 100 hostel hunting into a stress-free check-in.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-space-md">
-              <div className="flex flex-col justify-between rounded-xl bg-surface-container-lowest p-space-md shadow-sm border border-surface-container">
-                <div className="space-y-space-xs">
-                  <div className="flex items-center gap-1 text-on-tertiary-container">
-                    {[1, 2, 3, 4, 5].map((s) => (
-                      <AppIcon key={s} name="star" className="text-[16px]" />
-                    ))}
-                  </div>
-                  <p className="font-body-md text-body-md text-on-surface italic">
-                    &quot;Last year my cousin sent a deposit directly to a random phone number and the hostel didn&apos;t even exist. Using CampusNest, my money was safely in escrow until Agent Kofi literally handed me the room key at Evandy.&quot;
-                  </p>
-                </div>
-                <div className="mt-space-md flex items-center gap-space-sm pt-space-xs border-t border-surface-container">
-                  <div className="h-9 w-9 rounded-full bg-surface-container-highest flex items-center justify-center font-label-md text-label-md font-bold text-on-surface">
-                    AB
-                  </div>
-                  <div>
-                    <h4 className="font-label-md text-label-md font-bold text-on-surface">Abena Boateng</h4>
-                    <p className="font-body-sm text-[12px] text-on-surface-variant">UPSA Accounting • Level 200 Resident at Evandy</p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex flex-col justify-between rounded-xl bg-surface-container-lowest p-space-md shadow-sm border border-surface-container">
-                <div className="space-y-space-xs">
-                  <div className="flex items-center gap-1 text-on-tertiary-container">
-                    {[1, 2, 3, 4, 5].map((s) => (
-                      <AppIcon key={s} name="star" className="text-[16px]" />
-                    ))}
-                  </div>
-                  <p className="font-body-md text-body-md text-on-surface italic">
-                    &quot;The walking time filters are extraordinarily precise. It says 6 minutes to the lecture halls and it really is a 6-minute walk. Plus, knowing backup power is 100% verified saved my mid-semester coding assignments.&quot;
-                  </p>
-                </div>
-                <div className="mt-space-md flex items-center gap-space-sm pt-space-xs border-t border-surface-container">
-                  <div className="h-9 w-9 rounded-full bg-secondary-container flex items-center justify-center font-label-md text-label-md font-bold text-on-secondary-container">
-                    KO
-                  </div>
-                  <div>
-                    <h4 className="font-label-md text-label-md font-bold text-on-surface">Kwaku Ofori</h4>
-                    <p className="font-body-sm text-[12px] text-on-surface-variant">BSc Information Technology • Resident at Premier</p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex flex-col justify-between rounded-xl bg-surface-container-lowest p-space-md shadow-sm border border-surface-container">
-                <div className="space-y-space-xs">
-                  <div className="flex items-center gap-1 text-on-tertiary-container">
-                    {[1, 2, 3, 4, 5].map((s) => (
-                      <AppIcon key={s} name="star" className="text-[16px]" />
-                    ))}
-                  </div>
-                  <p className="font-body-md text-body-md text-on-surface italic">
-                    &quot;Being able to compare 3 rooms side by side for water billing and curfew rules meant my parents and I could agree on a place in 10 minutes from Kumasi before I traveled down to Accra.&quot;
-                  </p>
-                </div>
-                <div className="mt-space-md flex items-center gap-space-sm pt-space-xs border-t border-surface-container">
-                  <div className="h-9 w-9 rounded-full bg-tertiary-fixed flex items-center justify-center font-label-md text-label-md font-bold text-on-tertiary-fixed">
-                    EM
-                  </div>
-                  <div>
-                    <h4 className="font-label-md text-label-md font-bold text-on-surface">Efua Mensah</h4>
-                    <p className="font-body-sm text-[12px] text-on-surface-variant">UPSA Business Administration • Masada Hostel</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
       </main>
 
       {/* 📊 LIVE COMPARE DRAWER (OVERLAY) */}
@@ -1132,12 +587,12 @@ export default function StudentHomeDiscovery() {
                 </span>
               </div>
               <p className="font-body-sm text-body-sm text-on-surface-variant max-w-sm">
-                The verified student hostel marketplace. Protecting students from rental scams through in-person hostel checks, safe MoMo holding, and verified campus agents.
+                Explore student rooms near UPSA and contact CampusNest for help.
               </p>
               <div className="flex items-center gap-space-md pt-space-xs">
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-secondary/25 bg-secondary-container/30 text-on-secondary-container font-label-md text-[12px] font-semibold">
                   <AppIcon name="gpp_good" className="text-[14px]" />
-                  Verified Student Escrow Platform
+                  Student hostel discovery
                 </div>
               </div>
             </div>
@@ -1205,7 +660,7 @@ export default function StudentHomeDiscovery() {
             <div className="flex items-center gap-space-lg">
               <button type="button" onClick={() => setPolicyModal("terms")} className="hover:text-on-surface transition-colors cursor-pointer">Safety &amp; Refund Terms</button>
               <button type="button" onClick={() => setPolicyModal("privacy")} className="hover:text-on-surface transition-colors cursor-pointer">Privacy Policy</button>
-              <button type="button" onClick={() => setPolicyModal("refund")} className="hover:text-on-surface transition-colors cursor-pointer">Refund Guarantee</button>
+              <button type="button" onClick={() => setPolicyModal("refund")} className="hover:text-on-surface transition-colors cursor-pointer">Refund Requests</button>
             </div>
           </div>
         </div>
@@ -1221,7 +676,7 @@ export default function StudentHomeDiscovery() {
                   ? "Safety & Refund Terms"
                   : policyModal === "privacy"
                   ? "Student Privacy Policy"
-                  : "CampusNest Refund Guarantee"}
+                  : "Refund Requests"}
               </h3>
               <button
                 type="button"
@@ -1235,10 +690,10 @@ export default function StudentHomeDiscovery() {
               {policyModal === "refund" && (
                 <>
                   <p>
-                    Every MTN MoMo, Telecel Cash, or AT Money payment on CampusNest is held safely until you arrive at the hostel, inspect the room in person, and collect your key from the Porter.
+                    If you have a question about a payment or want to request a refund, contact CampusNest support with your booking reference.
                   </p>
                   <p>
-                    If the room does not match the verified photos, utilities, or price shown on CampusNest, you receive an immediate room swap or a 100% MoMo refund.
+                    Support can review your request and explain the applicable next steps.
                   </p>
                 </>
               )}
