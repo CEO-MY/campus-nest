@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { AppIcon } from "@/components/AppIcon";
+import { SUPPORT_WHATSAPP_URL } from "@/lib/support-contact";
 
 type UserRoleOption = "AGENT" | "HOSTEL_MANAGER" | "STUDENT";
 
@@ -561,7 +562,7 @@ export default function LoginPage() {
       <footer className="w-full max-w-md mx-auto flex items-center justify-between text-[11px] font-label-mono text-on-surface-variant">
         <span>© CampusNest Ghana</span>
         <a
-          href="https://wa.me/233240001122"
+          href={SUPPORT_WHATSAPP_URL}
           target="_blank"
           rel="noopener noreferrer"
           className="text-secondary font-bold hover:underline flex items-center gap-1"

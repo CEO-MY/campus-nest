@@ -9,6 +9,7 @@ import { AppIcon } from "@/components/AppIcon";
 import { PhotoUploadField } from "@/components/PhotoUploadField";
 import { VideoUploadField } from "@/components/VideoUploadField";
 import { CustomSelect, SelectOption } from "@/components/CustomSelect";
+import { SUPPORT_WHATSAPP_URL } from "@/lib/support-contact";
 
 const MANAGER_ROOM_TYPE_OPTIONS: SelectOption[] = [
   { value: "1-in-a-room (Executive)", label: "1-in-a-room (Executive)", description: "Single occupancy private room", icon: "bed" },
@@ -2049,7 +2050,7 @@ export default function HostelManagerOperationsCenter() {
                         Updated a room or renovated? Invite an agent for fresh photos or video.
                       </span>
                       <a
-                        href={`https://wa.me/233240001122?text=${encodeURIComponent(
+                        href={`${SUPPORT_WHATSAPP_URL}?text=${encodeURIComponent(
                           `Hello CampusNest Agent Team, I'm the Hostel Manager for ${selectedHostel?.name}. I'd like to schedule an updated photo & video room walkthrough.`
                         )}`}
                         target="_blank"

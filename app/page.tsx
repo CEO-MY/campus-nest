@@ -8,6 +8,7 @@ import { getCachedRooms, saveCachedRooms } from "@/lib/offline-cache";
 import { AppIcon } from "@/components/AppIcon";
 import { PublicTopBar } from "@/components/PublicTopBar";
 import { CustomSelect, SelectOption } from "@/components/CustomSelect";
+import { SUPPORT_EMAIL, SUPPORT_WHATSAPP_DISPLAY, SUPPORT_WHATSAPP_URL } from "@/lib/support-contact";
 
 const MOVE_IN_TERM_OPTIONS: SelectOption[] = [
   {
@@ -1182,19 +1183,21 @@ export default function StudentHomeDiscovery() {
 
             <div>
               <h4 className="font-label-lg text-label-lg text-on-surface uppercase tracking-wider mb-space-md font-bold">
-                Emergency Hotline
+                CampusNest Support
               </h4>
               <div className="space-y-space-sm">
                 <div className="p-space-sm rounded-lg bg-surface-container-low">
                   <div className="font-label-mono text-label-mono uppercase text-error font-semibold flex items-center gap-space-xs">
-                    <AppIcon name="emergency" className="text-[14px]" />
-                    Safety Hotline
+                    <AppIcon name="support_agent" className="text-[14px]" />
+                    Student support
                   </div>
                   <div className="font-headline-sm text-headline-sm text-on-surface tracking-tight mt-1 font-extrabold">
-                    0800-233-000
+                    <a href={SUPPORT_WHATSAPP_URL} target="_blank" rel="noopener noreferrer" className="hover:underline">
+                      WhatsApp {SUPPORT_WHATSAPP_DISPLAY}
+                    </a>
                   </div>
                   <p className="font-body-sm text-body-sm text-on-surface-variant mt-1">
-                    Toll-free student housing support &amp; emergency help.
+                    <a href={`mailto:${SUPPORT_EMAIL}`} className="hover:underline break-all">{SUPPORT_EMAIL}</a>
                   </p>
                 </div>
               </div>
