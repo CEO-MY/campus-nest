@@ -11,6 +11,7 @@ import {
   initiatePaystackTransfer,
   isLiveMoMoConfigured,
   listGhanaBanks,
+  PaystackTransferError,
   toGhanaLocal10Digits,
 } from "@/lib/payments";
 
@@ -38,7 +39,7 @@ export async function GET() {
     if (errorResponse) return errorResponse;
 
     // Fetch hostels owned/claimed by this manager (or all for admin)
-    let managedHostels = await prisma.hostel.findMany({
+    const managedHostels = await prisma.hostel.findMany({
       where:
         session.role === "ADMIN"
           ? {}
@@ -328,7 +329,8 @@ export async function POST(req: NextRequest) {
     }
 
     // ---------------------------------------------------------------
-    // PATH 3: Verify Porter PIN / Booking Reference across managed hostels
+    // PATH 3: Look up booking by Reference across managed hostels
+    // (Never searches by secret Porter PIN to prevent oracle brute-forcing)
     // ---------------------------------------------------------------
     if (data.action === "verify_pin") {
       const cleaned = data.query.toUpperCase();
@@ -341,10 +343,7 @@ export async function POST(req: NextRequest) {
         where: {
           ...hostelWhere,
           paymentStatus: "PAID",
-          OR: [
-            { porterPin: { equals: cleaned, mode: "insensitive" } },
-            { reference: { equals: cleaned, mode: "insensitive" } },
-          ],
+          reference: { equals: cleaned, mode: "insensitive" },
         },
         include: {
           hostel: { select: { id: true, name: true } },
@@ -357,7 +356,7 @@ export async function POST(req: NextRequest) {
           success: true,
           found: false,
           message:
-            "No pass matched that code in your hostels. Ask the student for their 4-digit PIN (e.g. 4821-K) or CN-UPSA reference.",
+            "No pass matched that booking reference in your hostels. Ask the student for their CN-UPSA reference code.",
         });
       }
 
@@ -375,6 +374,9 @@ export async function POST(req: NextRequest) {
     // PATH 4: Confirm Key Handoff & Release Escrow to Cleared Balance
     // ---------------------------------------------------------------
     if (data.action === "release_escrow") {
+      const MAX_PIN_ATTEMPTS = 5;
+      const PIN_LOCKOUT_MS = 15 * 60 * 1000;
+
       const booking = await prisma.booking.findUnique({
         where: { id: data.bookingId },
         include: {
@@ -411,11 +413,63 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      if (!timingSafePinEquals(data.porterPin, booking.porterPin)) {
+      const now = new Date();
+      if (booking.pinLockedUntil && booking.pinLockedUntil > now) {
+        const retryAfterSeconds = Math.max(
+          1,
+          Math.ceil((booking.pinLockedUntil.getTime() - now.getTime()) / 1000)
+        );
+        const minsLeft = Math.ceil(retryAfterSeconds / 60);
         return NextResponse.json(
           {
-            error:
-              "Invalid Porter PIN. Ask the student to show their Move-In Pass PIN at key handoff.",
+            error: `Too many incorrect Porter PIN attempts. Try again in ${minsLeft} minute${minsLeft === 1 ? "" : "s"}.`,
+          },
+          {
+            status: 429,
+            headers: { "Retry-After": String(retryAfterSeconds) },
+          }
+        );
+      }
+
+      if (!timingSafePinEquals(data.porterPin, booking.porterPin)) {
+        const failureResult = await prisma.$transaction(async (tx) => {
+          const updatedBooking = await tx.booking.update({
+            where: { id: booking.id },
+            data: { pinFailedAttempts: { increment: 1 } },
+            select: { pinFailedAttempts: true },
+          });
+
+          if (updatedBooking.pinFailedAttempts >= MAX_PIN_ATTEMPTS) {
+            const lockedUntil = new Date(Date.now() + PIN_LOCKOUT_MS);
+            await tx.booking.update({
+              where: { id: booking.id },
+              data: { pinFailedAttempts: 0, pinLockedUntil: lockedUntil },
+            });
+            return { locked: true as const, remaining: 0 };
+          }
+
+          return {
+            locked: false as const,
+            remaining: MAX_PIN_ATTEMPTS - updatedBooking.pinFailedAttempts,
+          };
+        });
+
+        if (failureResult.locked) {
+          return NextResponse.json(
+            {
+              error:
+                "Too many incorrect Porter PIN attempts. This booking is locked for 15 minutes.",
+            },
+            {
+              status: 429,
+              headers: { "Retry-After": String(Math.ceil(PIN_LOCKOUT_MS / 1000)) },
+            }
+          );
+        }
+
+        return NextResponse.json(
+          {
+            error: `Invalid Porter PIN (${failureResult.remaining} attempt${failureResult.remaining === 1 ? "" : "s"} remaining before lockout). Ask the student to show their Move-In Pass PIN at key handoff.`,
           },
           { status: 403 }
         );
@@ -431,6 +485,8 @@ export async function POST(req: NextRequest) {
           data: {
             escrowStatus: "CLEARED",
             keyHandedOverAt: new Date(),
+            pinFailedAttempts: 0,
+            pinLockedUntil: null,
           },
         });
         if (res.count === 0) return null;
@@ -587,67 +643,84 @@ export async function POST(req: NextRequest) {
         .toString("hex")
         .toUpperCase()}`;
 
-      const sweepResult = await prisma.$transaction(async (tx) => {
-        const clearedBookings = await tx.booking.findMany({
-          where: {
-            hostelId: hostel.id,
-            paymentStatus: "PAID",
-            escrowStatus: "CLEARED",
-          },
-          select: { id: true, rentAmount: true },
-        });
-
-        const available = clearedBookings.reduce((sum, b) => sum + b.rentAmount, 0);
-        if (available <= 0) {
-          return { status: "empty" as const, available: 0, count: 0 };
-        }
-
-        if (Math.abs(data.amount - available) > 0.01) {
-          return {
-            status: "mismatch" as const,
-            available,
-            count: clearedBookings.length,
+      // Phase 1: Atomically claim cleared bookings in Postgres before calling Paystack.
+      // This guarantees transferReference is persisted before any funds can move.
+      let sweepResult:
+        | { status: "empty"; available: 0; count: 0 }
+        | { status: "mismatch"; available: number; count: number }
+        | { status: "conflict" }
+        | {
+            status: "ok";
+            available: number;
+            count: number;
+            bookingIds: string[];
           };
-        }
 
-        let payoutStatus = "SANDBOX_PAID";
-        if (liveMoMo && recipientCode) {
-          const transfer = await initiatePaystackTransfer({
-            amountGhs: available,
-            recipientCode,
-            reference: transferRef,
-            reason: `CampusNest rent payout for ${hostel.name}`,
+      try {
+        sweepResult = await prisma.$transaction(async (tx) => {
+          const clearedBookings = await tx.booking.findMany({
+            where: {
+              hostelId: hostel.id,
+              paymentStatus: "PAID",
+              escrowStatus: "CLEARED",
+            },
+            select: { id: true, rentAmount: true },
           });
-          payoutStatus = transfer.status;
-        }
 
-        const updated = await tx.booking.updateMany({
-          where: {
-            id: { in: clearedBookings.map((b) => b.id) },
-            escrowStatus: "CLEARED",
-          },
-          data: {
-            escrowStatus: "SWEPT",
-            sweptAt: new Date(),
-            sweepRail: data.rail,
-            transferReference: transferRef,
-            payoutStatus,
-          },
+          const available = clearedBookings.reduce((sum, b) => sum + b.rentAmount, 0);
+          if (available <= 0) {
+            return { status: "empty" as const, available: 0, count: 0 };
+          }
+
+          if (Math.abs(data.amount - available) > 0.01) {
+            return {
+              status: "mismatch" as const,
+              available,
+              count: clearedBookings.length,
+            };
+          }
+
+          const bookingIds = clearedBookings.map((b) => b.id);
+          const updated = await tx.booking.updateMany({
+            where: {
+              id: { in: bookingIds },
+              paymentStatus: "PAID",
+              escrowStatus: "CLEARED",
+            },
+            data: {
+              escrowStatus: "SWEPT",
+              sweptAt: new Date(),
+              sweepRail: data.rail,
+              transferReference: transferRef,
+              payoutStatus: liveMoMo ? "INITIATING" : "SANDBOX_PAID",
+            },
+          });
+
+          if (updated.count !== bookingIds.length) {
+            throw new Error("CONCURRENT_SWEEP_CONFLICT");
+          }
+
+          return {
+            status: "ok" as const,
+            available,
+            count: bookingIds.length,
+            bookingIds,
+          };
         });
-
-        if (updated.count !== clearedBookings.length) {
-          throw new Error("CONCURRENT_SWEEP_CONFLICT");
+      } catch (err) {
+        if (err instanceof Error && err.message === "CONCURRENT_SWEEP_CONFLICT") {
+          sweepResult = { status: "conflict" };
+        } else {
+          throw err;
         }
+      }
 
-        return {
-          status: "ok" as const,
-          available,
-          count: clearedBookings.length,
-          payoutStatus,
-          transferReference: transferRef,
-        };
-      });
-
+      if (sweepResult.status === "conflict") {
+        return NextResponse.json(
+          { error: "A payout is already in progress for this hostel. Please refresh and try again." },
+          { status: 409 }
+        );
+      }
       if (sweepResult.status === "empty") {
         return NextResponse.json(
           { error: "No cleared funds available to withdraw for this hostel." },
@@ -663,12 +736,87 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      // Phase 2: Initiate the external Paystack transfer outside the DB transaction.
+      let payoutStatus = "SANDBOX_PAID";
+      if (liveMoMo && recipientCode) {
+        try {
+          const transfer = await initiatePaystackTransfer({
+            amountGhs: sweepResult.available,
+            recipientCode,
+            reference: transferRef,
+            reason: `CampusNest rent payout for ${hostel.name}`,
+          });
+          payoutStatus = transfer.status;
+
+          // Only advance from INITIATING so a faster webhook SUCCESS/FAILED is never overwritten.
+          await prisma.booking.updateMany({
+            where: {
+              id: { in: sweepResult.bookingIds },
+              transferReference: transferRef,
+              payoutStatus: "INITIATING",
+            },
+            data: { payoutStatus },
+          });
+        } catch (transferErr) {
+          const isDefinitiveRejection =
+            transferErr instanceof PaystackTransferError &&
+            transferErr.isDefinitiveRejection;
+
+          if (isDefinitiveRejection) {
+            await prisma.booking.updateMany({
+              where: {
+                id: { in: sweepResult.bookingIds },
+                transferReference: transferRef,
+                payoutStatus: "INITIATING",
+              },
+              data: {
+                escrowStatus: "CLEARED",
+                sweptAt: null,
+                sweepRail: null,
+                transferReference: null,
+                payoutStatus: null,
+              },
+            });
+
+            return NextResponse.json(
+              {
+                error:
+                  transferErr.message ||
+                  "Paystack rejected this payout request. Check your payout details and try again.",
+              },
+              { status: 502 }
+            );
+          }
+
+          // Ambiguous network/timeout/5xx error: keep transferReference locked to avoid double payout.
+          console.error(
+            `Ambiguous Paystack transfer error for ref=${transferRef}:`,
+            transferErr
+          );
+          await prisma.booking.updateMany({
+            where: {
+              id: { in: sweepResult.bookingIds },
+              transferReference: transferRef,
+              payoutStatus: "INITIATING",
+            },
+            data: { payoutStatus: "FAILED_NEEDS_REVIEW" },
+          });
+
+          return NextResponse.json(
+            {
+              error: `Payout status could not be confirmed yet. Reference ${transferRef} has been locked to prevent duplicate transfers—please contact support before retrying.`,
+            },
+            { status: 502 }
+          );
+        }
+      }
+
       return NextResponse.json({
         success: true,
         sweptAmount: sweepResult.available,
         sweptCount: sweepResult.count,
-        transferReference: sweepResult.transferReference,
-        payoutStatus: sweepResult.payoutStatus,
+        transferReference: transferRef,
+        payoutStatus,
       });
     }
 

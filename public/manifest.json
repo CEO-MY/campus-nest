@@ -1,7 +1,7 @@
 {
   "name": "CampusNest — Verified Student Hostels",
   "short_name": "CampusNest",
-  "description": "Find and book verified student hostels near UPSA and Legon with safe MoMo payment protection.",
+  "description": "Find verified student hostels near UPSA with transparent pricing and room details.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f8f9ff",

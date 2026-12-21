@@ -305,7 +305,7 @@ export default function HostelManagerOperationsCenter() {
       const res = await fetch("/api/manager/overview");
       if (res.status === 401 || res.status === 403) {
         setAuthError(
-          `You are currently signed in as ${authData.user.role}. Please sign in with a Hostel Manager account (e.g. 0241112233) to open this portal.`
+          `You are currently signed in as ${authData.user.role}. Please sign in with a Hostel Manager account to open this portal.`
         );
         setLoading(false);
         return;
@@ -828,7 +828,7 @@ export default function HostelManagerOperationsCenter() {
       if (!res.ok) {
         setPinLookupResult({
           valid: false,
-          message: data.error || "Failed to verify Porter PIN.",
+          message: data.error || "Failed to look up booking reference.",
         });
         return;
       }
@@ -864,13 +864,13 @@ export default function HostelManagerOperationsCenter() {
           valid: false,
           message:
             data.message ||
-            "No pass matched that code. Ask the student for their 4-digit PIN (e.g. 4821-K) or CN-UPSA reference.",
+            "No pass matched that booking reference. Ask the student for their CN-UPSA reference code.",
         });
       }
     } catch {
       setPinLookupResult({
         valid: false,
-        message: "Network error while checking Porter PIN.",
+        message: "Network error while checking booking reference.",
       });
     }
   };
@@ -1684,7 +1684,7 @@ export default function HostelManagerOperationsCenter() {
                           Student arriving at the gate?
                         </h3>
                         <p className="text-xs text-on-surface-variant mt-1 leading-relaxed">
-                          Enter the 4-digit Porter PIN from their move-in pass before handing over the room key.
+                          Look up their booking reference from the move-in pass, then confirm their secret Porter PIN before handing over the key.
                         </p>
                       </div>
 
@@ -1693,14 +1693,14 @@ export default function HostelManagerOperationsCenter() {
                           type="text"
                           value={pinQuery}
                           onChange={(e) => setPinQuery(e.target.value)}
-                          placeholder="e.g. 4821-K"
+                          placeholder="e.g. CN-UPSA-A1B2C3D4"
                           className="flex-1 px-3.5 py-2.5 rounded-xl bg-surface-container-low border border-surface-container font-label-mono text-xs font-semibold text-on-surface focus:outline-none focus:bg-surface-container-lowest focus:border-secondary transition-colors"
                         />
                         <button
                           type="submit"
                           className="px-4 py-2.5 rounded-xl bg-primary-container hover:bg-on-surface text-on-primary text-xs font-semibold transition-colors cursor-pointer shrink-0"
                         >
-                          Verify
+                          Look Up
                         </button>
                       </form>
 
@@ -1783,7 +1783,7 @@ export default function HostelManagerOperationsCenter() {
                         Student check-ins &amp; key handoff
                       </h2>
                       <p className="text-xs text-on-surface-variant mt-1">
-                        Verify a student&apos;s Porter PIN when they arrive, hand over the keys, and their rent clears into your payout balance.
+                        Look up a student&apos;s booking reference when they arrive, then confirm their secret Porter PIN at key handoff to release rent.
                       </p>
                     </div>
 
@@ -1792,14 +1792,14 @@ export default function HostelManagerOperationsCenter() {
                         type="text"
                         value={pinQuery}
                         onChange={(e) => setPinQuery(e.target.value)}
-                        placeholder="Enter PIN (e.g. 4821-K)"
-                        className="flex-1 md:w-52 px-3.5 py-2.5 rounded-xl bg-surface-container-low border border-surface-container font-label-mono text-xs font-semibold text-on-surface focus:outline-none focus:bg-surface-container-lowest focus:border-secondary"
+                        placeholder="Ref (e.g. CN-UPSA-A1B2C3D4)"
+                        className="flex-1 md:w-56 px-3.5 py-2.5 rounded-xl bg-surface-container-low border border-surface-container font-label-mono text-xs font-semibold text-on-surface focus:outline-none focus:bg-surface-container-lowest focus:border-secondary"
                       />
                       <button
                         type="submit"
                         className="px-4 py-2.5 rounded-xl bg-primary-container text-on-primary text-xs font-semibold hover:bg-on-surface transition-colors cursor-pointer"
                       >
-                        Verify PIN
+                        Look Up
                       </button>
                     </form>
                   </div>
@@ -2193,7 +2193,7 @@ export default function HostelManagerOperationsCenter() {
                             />
                             <input
                               type="tel"
-                              placeholder="MoMo number (e.g. 0241112233)"
+                              placeholder="MoMo number (e.g. 024 123 4567)"
                               value={momoNumberInput}
                               onChange={(e) => setMomoNumberInput(e.target.value)}
                               className="w-full px-3 py-2 rounded-lg bg-surface-container-lowest border border-outline-variant text-xs font-semibold text-on-surface"
@@ -2371,7 +2371,7 @@ export default function HostelManagerOperationsCenter() {
       {/* MODAL: AUTHORIZE KEY HANDOFF & ESCROW RELEASE                     */}
       {/* ================================================================= */}
       {releaseModalEntry && (
-        <div className="fixed inset-0 z-50 bg-primary-container/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div role="dialog" aria-modal="true" aria-label="Confirm key handoff" className="fixed inset-0 z-50 bg-primary-container/50 backdrop-blur-xs flex items-center justify-center p-4 overscroll-contain">
           <div className="bg-surface-container-lowest rounded-2xl max-w-md w-full p-6 sm:p-7 shadow-xl border border-surface-container space-y-5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-secondary flex items-center gap-1.5">
@@ -2380,6 +2380,7 @@ export default function HostelManagerOperationsCenter() {
               </span>
               <button
                 type="button"
+                aria-label="Close modal"
                 onClick={() => setReleaseModalEntry(null)}
                 className="text-outline hover:text-on-surface font-semibold text-sm cursor-pointer"
               >
@@ -2457,8 +2458,8 @@ export default function HostelManagerOperationsCenter() {
       {/* MODAL: ADD NEW ROOM UNIT (PHOTOS + VIDEO)                         */}
       {/* ================================================================= */}
       {showAddRoomModal && selectedHostel && (
-        <div className="fixed inset-0 z-50 bg-primary-container/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-surface-container-lowest rounded-2xl max-w-lg w-full p-6 sm:p-7 shadow-xl max-h-[90vh] overflow-y-auto border border-surface-container">
+        <div role="dialog" aria-modal="true" aria-label={`Add room to ${selectedHostel.name}`} className="fixed inset-0 z-50 bg-primary-container/50 backdrop-blur-xs flex items-center justify-center p-4 overscroll-contain">
+          <div className="bg-surface-container-lowest rounded-2xl max-w-lg w-full p-6 sm:p-7 shadow-xl max-h-[90vh] overflow-y-auto overscroll-contain border border-surface-container">
             <div className="flex justify-between items-center mb-5 pb-3 border-b border-surface-container">
               <div>
                 <h3 className="text-base font-bold text-on-surface">
@@ -2470,6 +2471,7 @@ export default function HostelManagerOperationsCenter() {
               </div>
               <button
                 type="button"
+                aria-label="Close modal"
                 onClick={() => setShowAddRoomModal(false)}
                 className="text-outline hover:text-on-surface text-sm font-semibold cursor-pointer"
               >
@@ -2636,8 +2638,8 @@ export default function HostelManagerOperationsCenter() {
       {/* MODAL: EDIT ROOM DETAILS                                          */}
       {/* ================================================================= */}
       {editingRoom && (
-        <div className="fixed inset-0 z-50 bg-primary-container/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-surface-container-lowest rounded-2xl max-w-lg w-full p-6 sm:p-7 shadow-xl max-h-[90vh] overflow-y-auto border border-surface-container">
+        <div role="dialog" aria-modal="true" aria-label={`Edit room — ${editingRoom.roomType}`} className="fixed inset-0 z-50 bg-primary-container/50 backdrop-blur-xs flex items-center justify-center p-4 overscroll-contain">
+          <div className="bg-surface-container-lowest rounded-2xl max-w-lg w-full p-6 sm:p-7 shadow-xl max-h-[90vh] overflow-y-auto overscroll-contain border border-surface-container">
             <div className="flex justify-between items-center mb-5 pb-3 border-b border-surface-container">
               <div>
                 <h3 className="text-base font-bold text-on-surface">
@@ -2649,6 +2651,7 @@ export default function HostelManagerOperationsCenter() {
               </div>
               <button
                 type="button"
+                aria-label="Close modal"
                 onClick={() => setEditingRoom(null)}
                 className="text-outline hover:text-on-surface text-sm font-semibold cursor-pointer"
               >
@@ -2823,8 +2826,8 @@ export default function HostelManagerOperationsCenter() {
       {/* MODAL: OPTION C HOSTEL ONBOARDING (INVITE CODE + ADMIN REVIEW)    */}
       {/* ================================================================= */}
       {showClaimModal && (
-        <div className="fixed inset-0 z-50 bg-primary-container/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-surface-container-lowest rounded-2xl max-w-lg w-full p-6 sm:p-7 shadow-xl border border-surface-container max-h-[90vh] overflow-y-auto space-y-5">
+        <div role="dialog" aria-modal="true" aria-label="Link your hostel" className="fixed inset-0 z-50 bg-primary-container/50 backdrop-blur-xs flex items-center justify-center p-4 overscroll-contain">
+          <div className="bg-surface-container-lowest rounded-2xl max-w-lg w-full p-6 sm:p-7 shadow-xl border border-surface-container max-h-[90vh] overflow-y-auto overscroll-contain space-y-5">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="font-headline-sm text-base font-bold text-on-surface">
@@ -2836,6 +2839,7 @@ export default function HostelManagerOperationsCenter() {
               </div>
               <button
                 type="button"
+                aria-label="Close modal"
                 onClick={() => setShowClaimModal(false)}
                 className="text-sm font-semibold text-outline hover:text-on-surface cursor-pointer"
               >
@@ -3049,7 +3053,7 @@ export default function HostelManagerOperationsCenter() {
       {/* MODAL: INSTANT MOMO / BANK SWEEP                                  */}
       {/* ================================================================= */}
       {showSweepModal && (
-        <div className="fixed inset-0 z-50 bg-primary-container/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div role="dialog" aria-modal="true" aria-label="Withdraw funds" className="fixed inset-0 z-50 bg-primary-container/50 backdrop-blur-xs flex items-center justify-center p-4 overscroll-contain">
           <form
             onSubmit={handleExecuteSweep}
             className="bg-surface-container-lowest rounded-2xl max-w-md w-full p-6 shadow-xl border border-surface-container space-y-4"
@@ -3060,6 +3064,7 @@ export default function HostelManagerOperationsCenter() {
               </h3>
               <button
                 type="button"
+                aria-label="Close modal"
                 onClick={() => setShowSweepModal(false)}
                 className="text-sm font-semibold text-outline hover:text-on-surface cursor-pointer"
               >

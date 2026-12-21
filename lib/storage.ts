@@ -25,9 +25,21 @@ export interface MediaStreamResult {
   isPartial: boolean;
 }
 
+export interface PresignedUploadResult {
+  uploadUrl: string;
+  url: string;
+  filename: string;
+  contentType: string;
+  expiresInSeconds: number;
+}
+
 export interface StorageAdapter {
   saveRoomPhoto(buffer: Buffer, extension: PhotoExtension): Promise<SavedMediaResult>;
   saveRoomVideo(buffer: Buffer, extension: VideoExtension): Promise<SavedMediaResult>;
+  createPresignedVideoUpload(
+    extension: VideoExtension,
+    expiresInSeconds?: number
+  ): Promise<PresignedUploadResult | null>;
   readRoomPhoto(filename: string): Promise<Buffer | null>;
   readRoomMedia(filename: string): Promise<Buffer | null>;
   statRoomMedia(filename: string): Promise<MediaMetadata | null>;
@@ -68,11 +80,31 @@ function nodeReadStreamToWeb(nodeStream: fsNode.ReadStream): ReadableStream<Uint
   });
 }
 
+function getMissingStorageEnvVars(): string[] {
+  const required = [
+    "STORAGE_BUCKET",
+    "STORAGE_ENDPOINT",
+    "STORAGE_ACCESS_KEY_ID",
+    "STORAGE_SECRET_ACCESS_KEY",
+  ] as const;
+  return required.filter((key) => !process.env[key]?.trim());
+}
+
 class LocalDiskStorageAdapter implements StorageAdapter {
   private async saveRoomAsset(
     buffer: Buffer,
     extension: MediaExtension
   ): Promise<SavedMediaResult> {
+    const isProductionOrVercel =
+      process.env.VERCEL === "1" || process.env.NODE_ENV === "production";
+    const allowLocalDisk = process.env.ALLOW_LOCAL_DISK_STORAGE === "true";
+    if (isProductionOrVercel && !allowLocalDisk) {
+      const missing = getMissingStorageEnvVars();
+      throw new Error(
+        `Cloud object storage is required in production. Missing environment variables: ${missing.join(", ")}.`
+      );
+    }
+
     await fs.mkdir(LOCAL_UPLOAD_ROOT, { recursive: true });
     const filename = `${crypto.randomUUID()}.${extension}`;
     const fullPath = path.join(LOCAL_UPLOAD_ROOT, filename);
@@ -89,6 +121,19 @@ class LocalDiskStorageAdapter implements StorageAdapter {
 
   saveRoomVideo(buffer: Buffer, extension: VideoExtension) {
     return this.saveRoomAsset(buffer, extension);
+  }
+
+  async createPresignedVideoUpload(): Promise<PresignedUploadResult | null> {
+    const isProductionOrVercel =
+      process.env.VERCEL === "1" || process.env.NODE_ENV === "production";
+    const allowLocalDisk = process.env.ALLOW_LOCAL_DISK_STORAGE === "true";
+    if (isProductionOrVercel && !allowLocalDisk) {
+      const missing = getMissingStorageEnvVars();
+      throw new Error(
+        `Cloud object storage is required in production. Missing environment variables: ${missing.join(", ")}.`
+      );
+    }
+    return null;
   }
 
   async readRoomMedia(filename: string): Promise<Buffer | null> {
@@ -146,6 +191,13 @@ class LocalDiskStorageAdapter implements StorageAdapter {
       isPartial: Boolean(range),
     };
   }
+}
+
+function encodeRfc3986(str: string): string {
+  return encodeURIComponent(str).replace(
+    /[!'()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`
+  );
 }
 
 function hmacSha256(key: Buffer | string, data: string): Buffer {
@@ -271,6 +323,74 @@ class S3CompatibleStorageAdapter implements StorageAdapter {
 
   saveRoomVideo(buffer: Buffer, extension: VideoExtension) {
     return this.saveRoomAsset(buffer, extension);
+  }
+
+  async createPresignedVideoUpload(
+    extension: VideoExtension,
+    expiresInSeconds = 300
+  ): Promise<PresignedUploadResult> {
+    const endpointUrl = new URL(this.config.endpoint);
+    const filename = `${crypto.randomUUID()}.${extension}`;
+    const objectKey = `rooms/${filename}`;
+    const objectPath = `/${this.config.bucket}/${objectKey}`;
+    const contentType = MEDIA_CONTENT_TYPES[extension];
+
+    const now = new Date();
+    const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
+    const dateStamp = amzDate.slice(0, 8);
+    const credentialScope = `${dateStamp}/${this.config.region}/s3/aws4_request`;
+
+    const queryParams: Array<[string, string]> = [
+      ["X-Amz-Algorithm", "AWS4-HMAC-SHA256"],
+      ["X-Amz-Credential", `${this.config.accessKeyId}/${credentialScope}`],
+      ["X-Amz-Date", amzDate],
+      ["X-Amz-Expires", String(expiresInSeconds)],
+      ["X-Amz-SignedHeaders", "host"],
+    ];
+
+    const canonicalQueryString = queryParams
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([k, v]) => `${encodeRfc3986(k)}=${encodeRfc3986(v)}`)
+      .join("&");
+
+    const canonicalRequest = [
+      "PUT",
+      objectPath,
+      canonicalQueryString,
+      `host:${endpointUrl.host}\n`,
+      "host",
+      "UNSIGNED-PAYLOAD",
+    ].join("\n");
+
+    const stringToSign = [
+      "AWS4-HMAC-SHA256",
+      amzDate,
+      credentialScope,
+      sha256Hex(canonicalRequest),
+    ].join("\n");
+
+    const kDate = hmacSha256(
+      `AWS4${this.config.secretAccessKey}`,
+      dateStamp
+    );
+    const kRegion = hmacSha256(kDate, this.config.region);
+    const kService = hmacSha256(kRegion, "s3");
+    const kSigning = hmacSha256(kService, "aws4_request");
+    const signature = crypto
+      .createHmac("sha256", kSigning)
+      .update(stringToSign)
+      .digest("hex");
+
+    const uploadUrl = `${endpointUrl.origin}${objectPath}?${canonicalQueryString}&X-Amz-Signature=${signature}`;
+    const publicBase = this.config.publicBaseUrl?.replace(/\/$/, "");
+
+    return {
+      uploadUrl,
+      url: publicBase ? `${publicBase}/${objectKey}` : `/api/uploads/${filename}`,
+      filename,
+      contentType,
+      expiresInSeconds,
+    };
   }
 
   async readRoomMedia(filename: string): Promise<Buffer | null> {

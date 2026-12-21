@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { verifyPaystackWebhookSignature } from "@/lib/payments";
-import { restoreBedToRoom } from "@/lib/bookings";
+import { reconcilePaidBooking, restoreBedToRoom } from "@/lib/bookings";
 
 export async function POST(req: NextRequest) {
   try {
@@ -25,17 +25,16 @@ export async function POST(req: NextRequest) {
           where: {
             OR: [{ reference: ref }, { gatewayReference: ref }],
           },
+          select: { id: true },
         });
 
-        if (
-          booking &&
-          booking.paymentStatus === "PENDING" &&
-          paidGhs >= booking.totalAmount
-        ) {
-          await prisma.booking.updateMany({
-            where: { id: booking.id, paymentStatus: "PENDING" },
-            data: { paymentStatus: "PAID", expiresAt: null },
-          });
+        if (booking) {
+          const outcome = await reconcilePaidBooking(booking.id, paidGhs, currency);
+          if (outcome === "late_needs_refund") {
+            console.warn(
+              `Late Paystack payment reconciled for sold-out room; flagged for refund: ref=${ref}`
+            );
+          }
         }
       }
     } else if (event?.event === "charge.failed" && ref) {

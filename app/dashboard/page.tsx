@@ -1644,7 +1644,7 @@ export default function AgentMissionControl() {
       {/* ================================================================= */}
       <nav
         aria-label="Mobile Agent Navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-surface-container-lowest/95 backdrop-blur-xl border-t border-surface-container shadow-[0_-4px_16px_rgba(11,28,48,0.06)]"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-surface-container-lowest/95 backdrop-blur-xl border-t border-surface-container shadow-[0_-4px_16px_rgba(11,28,48,0.06)] pb-[env(safe-area-inset-bottom)]"
       >
         <div className="grid grid-cols-4 h-16 px-2">
           {NAV_TABS.map((tab) => {
@@ -1682,8 +1682,8 @@ export default function AgentMissionControl() {
       {/* MODAL: 60-SECOND FIELD SCOUT FORM                                 */}
       {/* ================================================================= */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 bg-primary-container/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-surface-container-lowest rounded-2xl max-w-lg w-full p-6 sm:p-7 shadow-2xl max-h-[90vh] overflow-y-auto border border-surface-container">
+        <div role="dialog" aria-modal="true" aria-label="Scout and list a vacant room" className="fixed inset-0 z-50 bg-primary-container/50 backdrop-blur-xs flex items-center justify-center p-4 overscroll-contain">
+          <div className="bg-surface-container-lowest rounded-2xl max-w-lg w-full p-6 sm:p-7 shadow-2xl max-h-[90vh] overflow-y-auto overscroll-contain border border-surface-container">
             <div className="flex justify-between items-center mb-4 pb-3 border-b border-surface-container">
               <div>
                 <div className="flex items-center gap-1.5">
@@ -1698,6 +1698,7 @@ export default function AgentMissionControl() {
               </div>
               <button
                 type="button"
+                aria-label="Close modal"
                 onClick={() => setShowAddModal(false)}
                 className="text-outline hover:text-on-surface text-sm font-bold cursor-pointer"
               >
@@ -2002,8 +2003,8 @@ export default function AgentMissionControl() {
       {/* MODAL: EDIT ROOM DETAILS                                          */}
       {/* ================================================================= */}
       {editingRoom && (
-        <div className="fixed inset-0 z-50 bg-primary-container/50 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4">
-          <div className="bg-surface-container-lowest rounded-t-2xl sm:rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl border border-surface-container">
+        <div role="dialog" aria-modal="true" aria-label={`Edit room — ${editingRoom.hostel.name}`} className="fixed inset-0 z-50 bg-primary-container/50 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4 overscroll-contain">
+          <div className="bg-surface-container-lowest rounded-t-2xl sm:rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto overscroll-contain p-6 shadow-xl border border-surface-container">
             <div className="flex items-center justify-between mb-4">
               <div>
                 <h3 className="font-headline-sm text-base font-bold text-on-surface">
@@ -2211,7 +2212,7 @@ export default function AgentMissionControl() {
       {/* MODAL: DELETE CONFIRMATION                                        */}
       {/* ================================================================= */}
       {confirmDeleteRoom && (
-        <div className="fixed inset-0 z-50 bg-primary-container/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div role="dialog" aria-modal="true" aria-label="Delete room listing confirmation" className="fixed inset-0 z-50 bg-primary-container/50 backdrop-blur-xs flex items-center justify-center p-4 overscroll-contain">
           <div className="bg-surface-container-lowest rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-surface-container space-y-4">
             <h3 className="font-headline-sm text-base font-bold text-on-surface">
               Delete this room listing?

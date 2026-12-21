@@ -3,6 +3,7 @@ import { requireSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { AvailabilityStatus } from "@prisma/client";
 import { parseJsonBody, updateRoomSchema } from "@/lib/validators";
+import { countOccupiedBeds, releaseExpiredPendingBookings } from "@/lib/bookings";
 
 export async function PATCH(
   req: NextRequest,
@@ -77,35 +78,103 @@ export async function PATCH(
       dataToUpdate.inspectedAt = new Date();
     }
 
-    if (capacity !== undefined) {
-      dataToUpdate.capacity = capacity;
-      const delta = capacity - existing.capacity;
-      const nextBeds = Math.min(capacity, Math.max(0, existing.availableBeds + delta));
-      dataToUpdate.availableBeds = nextBeds;
-      if (availabilityStatus === undefined) {
-        dataToUpdate.availabilityStatus = nextBeds > 0 ? "AVAILABLE" : "RESERVED";
-      }
+    if (capacity !== undefined || availabilityStatus !== undefined) {
+      await releaseExpiredPendingBookings(id);
     }
 
-    if (availabilityStatus) {
-      dataToUpdate.availabilityStatus = availabilityStatus as AvailabilityStatus;
-      const effectiveCapacity = capacity ?? existing.capacity;
-      if (availabilityStatus === "AVAILABLE") {
-        dataToUpdate.availableBeds =
-          existing.availableBeds > 0
-            ? Math.min(effectiveCapacity, existing.availableBeds)
-            : effectiveCapacity;
-      } else if (availabilityStatus === "TAKEN") {
-        dataToUpdate.availableBeds = 0;
+    const updateResult = await prisma.$transaction(async (tx) => {
+      const freshRoom = await tx.room.findUnique({
+        where: { id },
+        select: {
+          capacity: true,
+          availableBeds: true,
+          availabilityStatus: true,
+          archivedAt: true,
+        },
+      });
+      if (!freshRoom || freshRoom.archivedAt !== null) {
+        return { kind: "not_found" as const };
       }
-    }
 
-    const updated = await prisma.room.update({
-      where: { id },
-      data: dataToUpdate,
+      if (capacity !== undefined || availabilityStatus !== undefined) {
+        const occupiedBeds = await countOccupiedBeds(id, tx);
+        const effectiveCapacity = capacity ?? freshRoom.capacity;
+
+        if (capacity !== undefined && capacity < occupiedBeds) {
+          return { kind: "capacity_too_low" as const, occupiedBeds };
+        }
+
+        const maxAvailable = Math.max(0, effectiveCapacity - occupiedBeds);
+
+        if (capacity !== undefined) {
+          dataToUpdate.capacity = capacity;
+          const delta = capacity - freshRoom.capacity;
+          const nextBeds = Math.min(
+            maxAvailable,
+            Math.max(0, freshRoom.availableBeds + delta)
+          );
+          dataToUpdate.availableBeds = nextBeds;
+          if (availabilityStatus === undefined) {
+            dataToUpdate.availabilityStatus =
+              nextBeds > 0
+                ? freshRoom.availabilityStatus === "TAKEN"
+                  ? "TAKEN"
+                  : "AVAILABLE"
+                : occupiedBeds > 0
+                ? "RESERVED"
+                : "TAKEN";
+          }
+        }
+
+        if (availabilityStatus) {
+          if (availabilityStatus === "AVAILABLE") {
+            if (maxAvailable <= 0) {
+              return { kind: "fully_booked" as const };
+            }
+            dataToUpdate.availabilityStatus = "AVAILABLE" as AvailabilityStatus;
+            dataToUpdate.availableBeds = Math.min(
+              freshRoom.availableBeds > 0 ? freshRoom.availableBeds : maxAvailable,
+              maxAvailable
+            );
+          } else {
+            dataToUpdate.availabilityStatus = availabilityStatus as AvailabilityStatus;
+            if (availabilityStatus === "TAKEN") {
+              dataToUpdate.availableBeds = 0;
+            }
+          }
+        }
+      }
+
+      const updated = await tx.room.update({
+        where: { id },
+        data: dataToUpdate,
+      });
+
+      return { kind: "ok" as const, room: updated };
     });
 
-    return NextResponse.json({ success: true, room: updated });
+    if (updateResult.kind === "not_found") {
+      return NextResponse.json({ error: "Room not found" }, { status: 404 });
+    }
+    if (updateResult.kind === "capacity_too_low") {
+      return NextResponse.json(
+        {
+          error: `Capacity cannot be lower than active booked beds (${updateResult.occupiedBeds}).`,
+        },
+        { status: 409 }
+      );
+    }
+    if (updateResult.kind === "fully_booked") {
+      return NextResponse.json(
+        {
+          error:
+            "All beds in this room are currently reserved or booked on CampusNest.",
+        },
+        { status: 409 }
+      );
+    }
+
+    return NextResponse.json({ success: true, room: updateResult.room });
   } catch (error) {
     console.error("Update Room Error:", error);
     return NextResponse.json({ error: "Failed to update listing" }, { status: 500 });

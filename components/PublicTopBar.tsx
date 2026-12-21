@@ -44,7 +44,7 @@ const NAV_ITEMS: Array<{
   { id: "hostels", label: "Find Hostels", icon: "hotel", href: "/", section: "hostels" },
   {
     id: "escrow",
-    label: "How Escrow Works",
+    label: "How It Works",
     icon: "shield",
     href: "/#how-escrow-works",
     section: "escrow",
@@ -65,22 +65,10 @@ const ROLE_PORTAL: Record<
 
 const CAMPUS_AREA_OPTIONS: SelectOption[] = [
   {
-    value: "All Campuses (UPSA & Legon)",
-    label: "All Campuses (UPSA & Legon)",
-    description: "All verified hostels near UPSA & Legon",
-    icon: "location_on",
-  },
-  {
     value: "UPSA (Legon East / Madina)",
     label: "UPSA (Gate / Madina / Agbogba)",
     description: "Walkable routes around UPSA Main Gate",
     icon: "school",
-  },
-  {
-    value: "UG Legon (Legon East / TF)",
-    label: "UG Legon (Legon East / TF)",
-    description: "Evandy, TF Hostel & Legon East corridor",
-    icon: "apartment",
   },
 ];
 

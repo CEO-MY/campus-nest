@@ -7,6 +7,7 @@ import { formatGHS } from "@/lib/utils";
 import { calculateBookingPricing } from "@/lib/pricing";
 import { Logo } from "@/components/Logo";
 import { AppIcon } from "@/components/AppIcon";
+import { SUPPORT_PHONE_E164 } from "@/lib/support-contact";
 
 interface RoomData {
   id: string;
@@ -406,8 +407,8 @@ function CheckoutContent() {
     );
   }
 
-  const scoutName = room.agent?.fullName || "Kofi Mensah";
-  const scoutPhone = room.agent?.phone || "+233240001122";
+  const scoutName = room.agent?.fullName || "CampusNest Support";
+  const scoutPhone = room.agent?.phone || SUPPORT_PHONE_E164;
   const thumbPhoto =
     room.photos?.[0] ||
     room.hostel?.coverImage ||
@@ -905,7 +906,7 @@ function CheckoutContent() {
 
       {/* USSD Push Modal (Only triggers after number is verified) */}
       {showUssdModal && (
-        <div className="fixed inset-0 z-50 bg-primary-container/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div role="dialog" aria-modal="true" aria-label="Mobile money authorization prompt" className="fixed inset-0 z-50 bg-primary-container/60 backdrop-blur-sm flex items-center justify-center p-4 overscroll-contain">
           <div className="bg-surface-container-lowest rounded-2xl w-full max-w-sm p-5 space-y-4 shadow-2xl border border-surface-container">
             <div className="flex items-center justify-between">
               <div className="w-10 h-10 rounded-full bg-secondary-container text-secondary flex items-center justify-center">
@@ -971,7 +972,7 @@ function CheckoutContent() {
 
       {/* Escrow Explainer Modal */}
       {showExplainer && (
-        <div className="fixed inset-0 z-50 bg-primary-container/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div role="dialog" aria-modal="true" aria-label="How CampusNest Escrow Protects You" className="fixed inset-0 z-50 bg-primary-container/60 backdrop-blur-sm flex items-center justify-center p-4 overscroll-contain">
           <div className="bg-surface-container-lowest rounded-2xl w-full max-w-md p-5 space-y-4 shadow-2xl border border-surface-container">
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-2.5">

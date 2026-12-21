@@ -14,7 +14,17 @@ interface VideoUploadFieldProps {
   maxVideos?: number;
 }
 
-function uploadVideoFile(
+function resolveVideoExtension(file: File): "mp4" | "webm" | "mov" | null {
+  const nameMatch = /\.([a-z0-9]+)$/i.exec(file.name);
+  const ext = nameMatch?.[1]?.toLowerCase();
+  if (ext === "mp4" || ext === "webm" || ext === "mov") return ext;
+  if (file.type === "video/webm") return "webm";
+  if (file.type === "video/quicktime") return "mov";
+  if (file.type === "video/mp4") return "mp4";
+  return null;
+}
+
+function uploadViaProxy(
   file: File,
   onProgress: (percent: number) => void
 ): Promise<{ url: string; bytes: number }> {
@@ -50,6 +60,81 @@ function uploadVideoFile(
 
     xhr.send(formData);
   });
+}
+
+function uploadDirectToStorage(
+  file: File,
+  uploadUrl: string,
+  publicUrl: string,
+  contentType: string,
+  onProgress: (percent: number) => void
+): Promise<{ url: string; bytes: number }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", uploadUrl);
+    xhr.setRequestHeader("Content-Type", contentType);
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onProgress(Math.round((event.loaded / event.total) * 100));
+      }
+    };
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve({ url: publicUrl, bytes: file.size });
+      } else {
+        reject(new Error(`Direct video upload failed (${xhr.status})`));
+      }
+    };
+
+    xhr.onerror = () => {
+      reject(
+        new Error(
+          "Network or CORS error while uploading video directly to storage."
+        )
+      );
+    };
+
+    xhr.send(file);
+  });
+}
+
+async function uploadVideoFile(
+  file: File,
+  onProgress: (percent: number) => void
+): Promise<{ url: string; bytes: number }> {
+  const extension = resolveVideoExtension(file);
+  if (!extension) {
+    throw new Error("Unsupported video format. Upload MP4, WebM, or MOV.");
+  }
+
+  const presignRes = await fetch("/api/uploads/room-video/presign", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ extension, size: file.size }),
+  });
+
+  if (presignRes.ok) {
+    const data = await presignRes.json();
+    if (data.mode === "presigned" && data.uploadUrl && data.url) {
+      return uploadDirectToStorage(
+        file,
+        data.uploadUrl,
+        data.url,
+        data.contentType || `video/${extension === "mov" ? "quicktime" : extension}`,
+        onProgress
+      );
+    }
+    if (data.mode === "proxy") {
+      return uploadViaProxy(file, onProgress);
+    }
+  } else {
+    const errData = await presignRes.json().catch(() => ({}));
+    throw new Error(errData.error || "Could not prepare video upload.");
+  }
+
+  return uploadViaProxy(file, onProgress);
 }
 
 function formatMb(bytes: number): string {

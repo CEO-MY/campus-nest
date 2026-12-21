@@ -1,16 +1,26 @@
 "use client";
 
-import { useEffect, useRef, useState, useMemo } from "react";
+import { Suspense, useEffect, useRef, useState, useMemo } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { CampusNestIcon } from "@/components/Logo";
 import { formatGHS, formatRelativeTime } from "@/lib/utils";
-import { saveCachedRooms } from "@/lib/offline-cache";
+import { getCachedRooms, saveCachedRooms } from "@/lib/offline-cache";
 import { AppIcon } from "@/components/AppIcon";
+import { Modal } from "@/components/Modal";
 import { PublicTopBar } from "@/components/PublicTopBar";
 import { CustomSelect, SelectOption } from "@/components/CustomSelect";
 import { HostelDiscoveryFilters } from "@/components/HostelDiscoveryFilters";
-import { DiscoveryFilters, EMPTY_DISCOVERY_FILTERS, METERS_PER_WALK_MINUTE, upsaDistanceMeters } from "@/lib/hostel-discovery";
-import { SUPPORT_EMAIL, SUPPORT_WHATSAPP_DISPLAY, SUPPORT_WHATSAPP_URL } from "@/lib/support-contact";
+import {
+  DISCOVERY_AMENITIES,
+  DISCOVERY_AREAS,
+  DISCOVERY_ROOM_TYPES,
+  DiscoveryFilters,
+  EMPTY_DISCOVERY_FILTERS,
+  METERS_PER_WALK_MINUTE,
+  upsaDistanceMeters,
+} from "@/lib/hostel-discovery";
+import { SUPPORT_EMAIL, SUPPORT_PHONE_E164, SUPPORT_WHATSAPP_DISPLAY, SUPPORT_WHATSAPP_URL } from "@/lib/support-contact";
 
 const SORT_OPTIONS: SelectOption[] = [
   {
@@ -76,19 +86,60 @@ interface Room {
   agent: Agent | null;
 }
 
+function parseFiltersFromSearchParams(params: URLSearchParams | Readonly<URLSearchParams>): DiscoveryFilters {
+  return {
+    area: params.get("area") || "",
+    walkMinutes: params.get("walkMinutes") || "",
+    minPrice: params.get("minPrice") || "",
+    maxPrice: params.get("maxPrice") || "",
+    roomTypes: params.getAll("roomType"),
+    amenities: params.getAll("amenity"),
+  };
+}
+
+function parseSortFromSearchParams(params: URLSearchParams | Readonly<URLSearchParams>): string {
+  const nextSort = params.get("sort");
+  return nextSort && SORT_OPTIONS.some((opt) => opt.value === nextSort) ? nextSort : "featured";
+}
+
 export default function StudentHomeDiscovery() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-surface flex items-center justify-center">
+          <div className="text-center space-y-2">
+            <AppIcon name="progress_activity" className="text-3xl text-secondary animate-spin" />
+            <p className="font-label-mono text-xs text-on-surface-variant uppercase tracking-wider">
+              Loading rooms…
+            </p>
+          </div>
+        </div>
+      }
+    >
+      <StudentHomeDiscoveryContent />
+    </Suspense>
+  );
+}
+
+function StudentHomeDiscoveryContent() {
+  const searchParams = useSearchParams();
   const [rooms, setRooms] = useState<Room[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
   const [totalCount, setTotalCount] = useState(0);
-  const [filters, setFilters] = useState<DiscoveryFilters>(EMPTY_DISCOVERY_FILTERS);
+  const [filters, setFilters] = useState<DiscoveryFilters>(() =>
+    parseFiltersFromSearchParams(searchParams)
+  );
   const [loadError, setLoadError] = useState(false);
-  const [sortBy, setSortBy] = useState("featured");
+  const [showingCached, setShowingCached] = useState(false);
+  const [retryNonce, setRetryNonce] = useState(0);
+  const [sortBy, setSortBy] = useState(() => parseSortFromSearchParams(searchParams));
 
   // Compare Drawer & UI Modals state
   const [comparedRoomIds, setComparedRoomIds] = useState<string[]>([]);
+  const [comparedRoomMap, setComparedRoomMap] = useState<Record<string, Room>>({});
   const [showCompareDrawer, setShowCompareDrawer] = useState(false);
   const [activeNavTab, setActiveNavTab] = useState<"hostels" | "escrow">("hostels");
   const manualNavLockUntilRef = useRef<number>(0);
@@ -140,10 +191,25 @@ export default function StudentHomeDiscovery() {
     filters.maxPrice || filters.roomTypes.length || filters.amenities.length);
 
   useEffect(() => {
+    const urlParams = new URLSearchParams();
+    if (sortBy !== "featured") urlParams.set("sort", sortBy);
+    if (filters.area) urlParams.set("area", filters.area);
+    if (filters.walkMinutes) urlParams.set("walkMinutes", filters.walkMinutes);
+    if (filters.minPrice) urlParams.set("minPrice", filters.minPrice);
+    if (filters.maxPrice) urlParams.set("maxPrice", filters.maxPrice);
+    filters.roomTypes.forEach((value) => urlParams.append("roomType", value));
+    filters.amenities.forEach((value) => urlParams.append("amenity", value));
+    const qs = urlParams.toString();
+    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    window.history.replaceState(null, "", nextUrl);
+  }, [filters, sortBy]);
+
+  useEffect(() => {
     const controller = new AbortController();
     async function fetchRooms() {
       setLoading(true);
       setLoadError(false);
+      setShowingCached(false);
       try {
         const res = await fetch("/api/rooms?" + queryString + "&page=1", { signal: controller.signal });
         if (!res.ok) throw new Error("Could not load rooms");
@@ -157,10 +223,18 @@ export default function StudentHomeDiscovery() {
         }
       } catch {
         if (!controller.signal.aborted) {
-          setRooms([]);
-          setHasMore(false);
-          setTotalCount(0);
-          setLoadError(true);
+          const cached = await getCachedRooms<Room>();
+          if (!controller.signal.aborted && cached && cached.length > 0) {
+            setRooms(cached);
+            setHasMore(false);
+            setTotalCount(cached.length);
+            setShowingCached(true);
+          } else if (!controller.signal.aborted) {
+            setRooms([]);
+            setHasMore(false);
+            setTotalCount(0);
+            setLoadError(true);
+          }
         }
       } finally {
         if (!controller.signal.aborted) setLoading(false);
@@ -168,7 +242,7 @@ export default function StudentHomeDiscovery() {
     }
     void fetchRooms();
     return () => controller.abort();
-  }, [queryString]);
+  }, [queryString, retryNonce]);
 
   const handleLoadMore = async () => {
     if (loadingMore || !hasMore) return;
@@ -210,15 +284,79 @@ export default function StudentHomeDiscovery() {
         showToast("You can compare up to 4 rooms at a time.");
         return prev;
       }
+      const match = rooms.find((r) => r.id === roomId);
+      if (match) {
+        setComparedRoomMap((map) => ({ ...map, [roomId]: match }));
+      }
       return [...prev, roomId];
     });
   };
 
   const filteredRooms = rooms;
-  // Compared Room Objects
+  // Compared Room Objects (persisted across filter changes)
   const comparedRooms = useMemo(() => {
-    return rooms.filter((r) => comparedRoomIds.includes(r.id));
-  }, [rooms, comparedRoomIds]);
+    return comparedRoomIds
+      .map((id) => rooms.find((r) => r.id === id) ?? comparedRoomMap[id])
+      .filter((r): r is Room => Boolean(r));
+  }, [rooms, comparedRoomIds, comparedRoomMap]);
+
+  const activeFilterChips = useMemo(() => {
+    const chips: Array<{ key: string; label: string; onRemove: () => void }> = [];
+    if (filters.area) {
+      const areaLabel = DISCOVERY_AREAS.find((a) => a.value === filters.area)?.label || filters.area;
+      chips.push({
+        key: `area-${filters.area}`,
+        label: areaLabel,
+        onRemove: () => setFilters((prev) => ({ ...prev, area: "" })),
+      });
+    }
+    if (filters.walkMinutes) {
+      chips.push({
+        key: `walk-${filters.walkMinutes}`,
+        label: `Up to ${filters.walkMinutes} min walk`,
+        onRemove: () => setFilters((prev) => ({ ...prev, walkMinutes: "" })),
+      });
+    }
+    if (filters.minPrice) {
+      chips.push({
+        key: `min-${filters.minPrice}`,
+        label: `Min ${formatGHS(Number(filters.minPrice))}`,
+        onRemove: () => setFilters((prev) => ({ ...prev, minPrice: "" })),
+      });
+    }
+    if (filters.maxPrice) {
+      chips.push({
+        key: `max-${filters.maxPrice}`,
+        label: `Max ${formatGHS(Number(filters.maxPrice))}`,
+        onRemove: () => setFilters((prev) => ({ ...prev, maxPrice: "" })),
+      });
+    }
+    filters.roomTypes.forEach((value) => {
+      const label = DISCOVERY_ROOM_TYPES.find((r) => r.value === value)?.label || value;
+      chips.push({
+        key: `type-${value}`,
+        label,
+        onRemove: () =>
+          setFilters((prev) => ({
+            ...prev,
+            roomTypes: prev.roomTypes.filter((item) => item !== value),
+          })),
+      });
+    });
+    filters.amenities.forEach((value) => {
+      const label = DISCOVERY_AMENITIES.find((a) => a.value === value)?.label || value;
+      chips.push({
+        key: `amenity-${value}`,
+        label,
+        onRemove: () =>
+          setFilters((prev) => ({
+            ...prev,
+            amenities: prev.amenities.filter((item) => item !== value),
+          })),
+      });
+    });
+    return chips;
+  }, [filters]);
 
   return (
     <div className="bg-surface font-body-md text-on-surface antialiased min-h-screen flex flex-col selection:bg-secondary-container">
@@ -233,11 +371,17 @@ export default function StudentHomeDiscovery() {
       />
 
       {/* 🚀 MAIN CONTENT */}
-      <main id="top" className="w-full pt-[75px] bg-surface flex-1">
+      <main id="main-content" className="w-full pt-[75px] bg-surface flex-1">
         {/* EDITORIAL HERO + DARK-GLASS DISCOVERY DOCK (SANDWICH LAYOUT) */}
         <section className="relative isolate overflow-hidden bg-slate-950">
-          <img src="/images/hostels/photo-1522708323590-d24dbb6b0267.jpg" alt=""
-            className="absolute inset-0 -z-20 h-full w-full object-cover object-center" />
+          <img
+            src="/images/hostels/photo-1522708323590-d24dbb6b0267.jpg"
+            alt=""
+            width={1600}
+            height={900}
+            fetchPriority="high"
+            className="absolute inset-0 -z-20 h-full w-full object-cover object-center"
+          />
           <div className="absolute inset-0 -z-10 bg-gradient-to-r from-slate-950/95 via-slate-950/75 to-slate-950/30" />
           <div className="mx-auto max-w-[1440px] px-margin pb-14 pt-10 text-white sm:pb-16 sm:pt-14">
             <p className="mb-2 text-xs font-bold uppercase tracking-[0.18em] text-amber-300">CampusNest · UPSA</p>
@@ -246,10 +390,14 @@ export default function StudentHomeDiscovery() {
           </div>
         </section>
         <div className="relative z-10 mx-auto -mt-7 max-w-[1440px] px-margin">
-          <HostelDiscoveryFilters onApply={(next) => {
-            setFilters(next);
-            document.getElementById("verified-listings")?.scrollIntoView({ behavior: "smooth", block: "start" });
-          }} />
+          <HostelDiscoveryFilters
+            key={JSON.stringify(filters)}
+            value={filters}
+            onApply={(next) => {
+              setFilters(next);
+              document.getElementById("verified-listings")?.scrollIntoView({ behavior: "smooth", block: "start" });
+            }}
+          />
         </div>
         <section id="verified-listings" className="w-full py-space-xl scroll-mt-20">
           <div className="mx-auto max-w-[1440px] px-margin space-y-space-lg">
@@ -282,6 +430,48 @@ export default function StudentHomeDiscovery() {
               </div>
             </div>
 
+            {/* Active Filter Chips & Offline Cached Notice */}
+            {showingCached && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/60 bg-amber-50 px-4 py-2.5 text-xs text-amber-950"
+              >
+                <span>Showing saved listings from your last visit because the server couldn&apos;t be reached.</span>
+                <button
+                  type="button"
+                  onClick={() => setRetryNonce((n) => n + 1)}
+                  className="font-bold underline cursor-pointer"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+
+            {activeFilterChips.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2" aria-label="Active filters">
+                {activeFilterChips.map((chip) => (
+                  <button
+                    key={chip.key}
+                    type="button"
+                    onClick={chip.onRemove}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-secondary/30 bg-secondary-container/25 px-3 py-1 text-xs font-semibold text-on-surface hover:bg-secondary-container/45 transition-colors cursor-pointer"
+                    aria-label={`Remove filter ${chip.label}`}
+                  >
+                    <span>{chip.label}</span>
+                    <span aria-hidden="true">✕</span>
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setFilters(EMPTY_DISCOVERY_FILTERS)}
+                  className="text-xs font-semibold text-secondary underline underline-offset-4 px-1 cursor-pointer"
+                >
+                  Clear all
+                </button>
+              </div>
+            )}
+
             {/* Room Cards Grid */}
             {loading ? (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-space-md">
@@ -292,7 +482,13 @@ export default function StudentHomeDiscovery() {
             ) : loadError ? (
               <div role="alert" className="rounded-2xl bg-surface-container-low p-8 text-center">
                 <p>We couldn’t load rooms right now.</p>
-                <button type="button" onClick={() => window.location.reload()} className="mt-3 font-semibold text-secondary underline">Try again</button>
+                <button
+                  type="button"
+                  onClick={() => setRetryNonce((n) => n + 1)}
+                  className="mt-3 font-semibold text-secondary underline cursor-pointer"
+                >
+                  Try again
+                </button>
               </div>
             ) : filteredRooms.length === 0 ? (
               <div className="rounded-2xl bg-surface-container-low p-8 text-center">
@@ -318,7 +514,7 @@ export default function StudentHomeDiscovery() {
                   const shownPeriod = room.pricePeriod;                  const topAmenitiesSummary =
                     room.amenities.slice(0, 2).join(" • ") || "Verified unit";
 
-                  const agentPhone = room.agent?.phone || "+233240001122";
+                  const agentPhone = room.agent?.phone || SUPPORT_PHONE_E164;
                   const cleanPhone = agentPhone.replace(/\D/g, "");
                   const whatsappMsg = encodeURIComponent(
                     `Hi, I saw ${room.hostel.name} (${room.roomType} for ${formatGHS(shownPrice)}) on CampusNest. I want to schedule a physical walkthrough.`
@@ -336,6 +532,8 @@ export default function StudentHomeDiscovery() {
                             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                             src={photo}
                             alt={room.hostel.name}
+                            width={640}
+                            height={384}
                             loading="lazy"
                           />
                         </Link>
@@ -369,6 +567,7 @@ export default function StudentHomeDiscovery() {
                               type="checkbox"
                               checked={isCompared}
                               onChange={() => toggleCompare(room.id)}
+                              aria-label={`Compare ${room.hostel.name}`}
                               className="accent-secondary"
                             />
                             Compare
@@ -518,62 +717,69 @@ export default function StudentHomeDiscovery() {
       </main>
 
       {/* 📊 LIVE COMPARE DRAWER (OVERLAY) */}
-      {showCompareDrawer && (
-        <div className="fixed bottom-0 left-0 right-0 z-50 bg-white border-t-2 border-secondary shadow-2xl p-4 max-h-[80vh] overflow-y-auto">
-          <div className="max-w-6xl mx-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-surface-container mb-4">
-              <div className="flex items-center gap-2">
-                <AppIcon name="balance" className="text-secondary" />
-                <h3 className="font-headline-sm text-on-surface font-bold">
-                  Side-by-Side Hostel Comparison ({comparedRooms.length} Selected)
-                </h3>
-              </div>
-              <button
-                onClick={() => setShowCompareDrawer(false)}
-                className="text-xs font-bold text-slate-500 hover:text-slate-800 bg-slate-100 px-3 py-1.5 rounded-lg"
-              >
-                ✕ Close Drawer
-              </button>
+      <Modal
+        open={showCompareDrawer}
+        onClose={() => setShowCompareDrawer(false)}
+        ariaLabel="Side-by-side hostel comparison"
+        backdropClassName="fixed inset-0 z-50 bg-primary-container/35 backdrop-blur-[1px] flex items-end justify-center overscroll-contain"
+        containerClassName="w-full bg-white border-t-2 border-secondary shadow-2xl p-4 pb-[max(1rem,env(safe-area-inset-bottom))] max-h-[80dvh] overflow-y-auto overscroll-contain"
+      >
+        <div className="max-w-6xl mx-auto">
+          <div className="flex items-center justify-between pb-3 border-b border-surface-container mb-4">
+            <div className="flex items-center gap-2">
+              <AppIcon name="balance" className="text-secondary" />
+              <h3 className="font-headline-sm text-on-surface font-bold">
+                Side-by-Side Hostel Comparison ({comparedRooms.length} Selected)
+              </h3>
             </div>
-
-            {comparedRooms.length === 0 ? (
-              <p className="text-sm text-on-surface-variant py-4 text-center">
-                No hostels selected. Check the &quot;Compare&quot; box on any listing to view differences.
-              </p>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-                {comparedRooms.map((room) => (
-                  <div key={room.id} className="p-3 bg-surface-container-low rounded-xl border border-surface-container">
-                    <div className="flex justify-between items-start mb-2">
-                      <h4 className="font-bold text-sm text-on-surface">{room.hostel.name}</h4>
-                      <button
-                        onClick={() => toggleCompare(room.id)}
-                        className="text-xs text-error font-bold"
-                      >
-                        ✕
-                      </button>
-                    </div>
-                    <p className="text-xs font-bold text-secondary">{formatGHS(room.price)} / {room.pricePeriod}</p>
-                    <p className="text-[11px] text-on-surface-variant mt-1">{room.roomType}</p>
-                    <div className="mt-2 text-[10px] space-y-1 text-slate-600">
-                      <div>📍 {room.hostel.addressDescription}</div>
-                      <div>🛡️ Status: Verified</div>
-                      <div>⚡ Amenities: {room.amenities.slice(0, 3).join(", ")}</div>
-                    </div>
-                    <Link
-                      href={`/rooms/${room.id}`}
-                      className="mt-3 flex items-center justify-center gap-1 w-full py-1.5 bg-secondary text-white rounded-lg text-xs font-bold hover:bg-on-secondary-container transition-colors shadow-sm"
-                    >
-                      <span>See Room Details</span>
-                      <AppIcon name="arrow_forward" className="text-[14px]" />
-                    </Link>
-                  </div>
-                ))}
-              </div>
-            )}
+            <button
+              type="button"
+              onClick={() => setShowCompareDrawer(false)}
+              className="text-xs font-bold text-slate-600 hover:text-slate-900 bg-slate-100 px-3 py-1.5 rounded-lg cursor-pointer"
+            >
+              ✕ Close Drawer
+            </button>
           </div>
+
+          {comparedRooms.length === 0 ? (
+            <p className="text-sm text-on-surface-variant py-4 text-center">
+              No hostels selected. Check the &quot;Compare&quot; box on any listing to view differences.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+              {comparedRooms.map((room) => (
+                <div key={room.id} className="p-3 bg-surface-container-low rounded-xl border border-surface-container">
+                  <div className="flex justify-between items-start gap-2 mb-2">
+                    <h4 className="font-bold text-sm text-on-surface">{room.hostel.name}</h4>
+                    <button
+                      type="button"
+                      onClick={() => toggleCompare(room.id)}
+                      aria-label={`Remove ${room.hostel.name} from comparison`}
+                      className="text-xs text-error font-bold cursor-pointer shrink-0"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  <p className="text-xs font-bold text-secondary">{formatGHS(room.price)} / {room.pricePeriod}</p>
+                  <p className="text-[11px] text-on-surface-variant mt-1">{room.roomType}</p>
+                  <div className="mt-2 text-[11px] space-y-1 text-slate-600">
+                    <div>📍 {room.hostel.addressDescription}</div>
+                    <div>🛡️ Status: Verified</div>
+                    <div>⚡ Amenities: {room.amenities.slice(0, 3).join(", ")}</div>
+                  </div>
+                  <Link
+                    href={`/rooms/${room.id}`}
+                    className="mt-3 flex items-center justify-center gap-1 w-full py-1.5 bg-secondary text-white rounded-lg text-xs font-bold hover:bg-on-secondary-container transition-colors shadow-sm"
+                  >
+                    <span>See Room Details</span>
+                    <AppIcon name="arrow_forward" className="text-[14px]" />
+                  </Link>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
-      )}
+      </Modal>
 
       {/* 🦶 COMPREHENSIVE FOOTER */}
       <footer className="w-full bg-surface-container-lowest shadow-[0_1px_8px_rgba(0,0,0,0.04)] border-t border-surface-container">
@@ -667,71 +873,83 @@ export default function StudentHomeDiscovery() {
       </footer>
 
       {/* 📜 POLICY / REFUND GUARANTEE MODAL */}
-      {policyModal && (
-        <div className="fixed inset-0 z-50 bg-primary-container/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-surface-container-lowest rounded-2xl max-w-md w-full p-6 shadow-2xl border border-surface-container space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="font-headline-sm text-base font-bold text-on-surface">
-                {policyModal === "terms"
-                  ? "Safety & Refund Terms"
-                  : policyModal === "privacy"
-                  ? "Student Privacy Policy"
-                  : "Refund Requests"}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setPolicyModal(null)}
-                className="w-7 h-7 rounded-full bg-surface-container flex items-center justify-center text-xs font-bold cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-            <div className="text-xs text-on-surface-variant leading-relaxed space-y-2">
-              {policyModal === "refund" && (
-                <>
-                  <p>
-                    If you have a question about a payment or want to request a refund, contact CampusNest support with your booking reference.
-                  </p>
-                  <p>
-                    Support can review your request and explain the applicable next steps.
-                  </p>
-                </>
-              )}
-              {policyModal === "terms" && (
-                <>
-                  <p>
-                    Hostels listed on CampusNest are visited and checked in person by campus agents before appearing in student search.
-                  </p>
-                  <p>
-                    Never send cash or MoMo directly to an unverified number outside CampusNest before inspecting the room and confirming with the Porter&apos;s Lodge.
-                  </p>
-                </>
-              )}
-              {policyModal === "privacy" && (
-                <>
-                  <p>
-                    Your phone number is used strictly for SMS verification, your Hostel Check-In Pass, and coordinating your walkthrough with your assigned Campus Agent or Hostel Porter.
-                  </p>
-                  <p>
-                    We never sell or share student contact details with third-party marketers.
-                  </p>
-                </>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => setPolicyModal(null)}
-              className="w-full py-2.5 rounded-xl bg-secondary text-white text-xs font-bold cursor-pointer"
-            >
-              Got It
-            </button>
-          </div>
+      <Modal
+        open={Boolean(policyModal)}
+        onClose={() => setPolicyModal(null)}
+        ariaLabel={
+          policyModal === "terms"
+            ? "Safety and Refund Terms"
+            : policyModal === "privacy"
+            ? "Student Privacy Policy"
+            : "Refund Requests"
+        }
+        containerClassName="bg-surface-container-lowest rounded-2xl max-w-md w-full p-6 shadow-2xl border border-surface-container space-y-4 max-h-[90dvh] overflow-y-auto overscroll-contain"
+      >
+        <div className="flex items-center justify-between">
+          <h3 className="font-headline-sm text-base font-bold text-on-surface">
+            {policyModal === "terms"
+              ? "Safety & Refund Terms"
+              : policyModal === "privacy"
+              ? "Student Privacy Policy"
+              : "Refund Requests"}
+          </h3>
+          <button
+            type="button"
+            onClick={() => setPolicyModal(null)}
+            aria-label="Close modal"
+            className="w-8 h-8 rounded-full bg-surface-container flex items-center justify-center text-xs font-bold cursor-pointer"
+          >
+            ✕
+          </button>
         </div>
-      )}
+        <div className="text-xs text-on-surface-variant leading-relaxed space-y-2">
+          {policyModal === "refund" && (
+            <>
+              <p>
+                If you have a question about a payment or want to request a refund, contact CampusNest support with your booking reference.
+              </p>
+              <p>
+                Support can review your request and explain the applicable next steps.
+              </p>
+            </>
+          )}
+          {policyModal === "terms" && (
+            <>
+              <p>
+                Hostels listed on CampusNest are visited and checked in person by campus agents before appearing in student search.
+              </p>
+              <p>
+                Never send cash or MoMo directly to an unverified number outside CampusNest before inspecting the room and confirming with the Porter&apos;s Lodge.
+              </p>
+            </>
+          )}
+          {policyModal === "privacy" && (
+            <>
+              <p>
+                Your phone number is used strictly for SMS verification, your Hostel Check-In Pass, and coordinating your walkthrough with your assigned Campus Agent or Hostel Porter.
+              </p>
+              <p>
+                We never sell or share student contact details with third-party marketers.
+              </p>
+            </>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => setPolicyModal(null)}
+          className="w-full py-2.5 rounded-xl bg-secondary text-white text-xs font-bold cursor-pointer"
+        >
+          Got It
+        </button>
+      </Modal>
 
       {/* 🔔 TOAST */}
       {toastMsg && (
-        <div className="fixed bottom-6 right-6 z-50 bg-primary-container text-on-primary px-4 py-3 rounded-xl shadow-lg text-xs font-medium">
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 right-6 z-50 bg-primary-container text-on-primary px-4 py-3 rounded-xl shadow-lg text-xs font-medium"
+        >
           {toastMsg}
         </div>
       )}

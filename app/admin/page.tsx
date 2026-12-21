@@ -143,8 +143,8 @@ export default function AdminPage() {
       if (hostelsRes.status === 401 || hostelsRes.status === 403) {
         setAdminAuthError(
           hostelsRes.status === 403
-            ? "Your account does not have Admin permissions. Sign in with the Admin account (0200000001) to access this console."
-            : "Please sign in as a CampusNest Admin (0200000001) to access the Admin Console."
+            ? "Your account does not have Admin permissions. Sign in with an Admin account to access this console."
+            : "Please sign in as a CampusNest Admin to access the Admin Console."
         );
         setClaimsAuthRequired(true);
         return;
@@ -249,7 +249,7 @@ export default function AdminPage() {
       const data = await res.json();
       if (res.status === 401) {
         setClaimsAuthRequired(true);
-        showToast("Sign in as Admin (0200000001) to generate onboarding codes.");
+        showToast("Sign in as Admin to generate onboarding codes.");
         return;
       }
       if (data.success && data.inviteCode) {
@@ -602,7 +602,7 @@ export default function AdminPage() {
                     Admin sign-in required for ownership approvals &amp; invite codes
                   </p>
                   <p className="text-xs text-on-surface-variant mt-0.5">
-                    Sign in via the Admin pilot account (<span className="font-label-mono font-semibold">0200000001</span>) to approve manager claims or issue one-time hostel codes.
+                    Sign in with a CampusNest Admin account to approve manager claims or issue one-time hostel codes.
                   </p>
                 </div>
               </div>
@@ -1053,7 +1053,7 @@ export default function AdminPage() {
       </main>
 
       {revokeTarget && (
-        <div className="fixed inset-0 z-50 bg-primary-container/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div role="dialog" aria-modal="true" aria-label={`Release manager lock for ${revokeTarget.name}`} className="fixed inset-0 z-50 bg-primary-container/50 backdrop-blur-xs flex items-center justify-center p-4 overscroll-contain">
           <div className="bg-surface-container-lowest rounded-2xl max-w-md w-full p-6 shadow-xl border border-surface-container space-y-4">
             <h3 className="font-headline-sm text-base font-bold text-on-surface">
               Release manager lock for {revokeTarget.name}?

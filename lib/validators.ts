@@ -160,7 +160,7 @@ export const managerActionSchema = z.discriminatedUnion("action", [
   }),
   z.object({
     action: z.literal("verify_pin"),
-    query: z.string().trim().min(3, "Enter a Porter PIN or booking reference").max(40),
+    query: z.string().trim().min(3, "Enter a booking reference").max(40),
   }),
   z.object({
     action: z.literal("release_escrow"),

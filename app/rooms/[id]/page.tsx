@@ -6,6 +6,9 @@ import Link from "next/link";
 import { formatCampusProximity, formatGHS, formatRelativeTime } from "@/lib/utils";
 import { getCachedRoomDetail, saveCachedRoomDetail } from "@/lib/offline-cache";
 import { AppIcon } from "@/components/AppIcon";
+import { Modal } from "@/components/Modal";
+import { SUPPORT_PHONE_E164 } from "@/lib/support-contact";
+import { METERS_PER_WALK_MINUTE, upsaDistanceMeters } from "@/lib/hostel-discovery";
 
 interface SiblingRoom {
   id: string;
@@ -196,11 +199,25 @@ function RoomDetailContent() {
       ? Math.min(selectedVideoIndex, galleryVideos.length - 1)
       : 0;
   const videoUrl = galleryVideos[safeVideoIndex];
-  const proximity = formatCampusProximity(
+  const upsaDist = room.hostel.campusVicinity.toUpperCase().includes("UPSA")
+    ? upsaDistanceMeters(room.hostel.latitude, room.hostel.longitude)
+    : undefined;
+  const rawProximity = formatCampusProximity(
     room.hostel.latitude,
     room.hostel.longitude,
     room.hostel.campusVicinity
   );
+  const proximity =
+    upsaDist === null
+      ? { ...rawProximity, label: "Distance unavailable", detailLabel: "Exact walking distance unavailable" }
+      : typeof upsaDist === "number"
+      ? {
+          ...rawProximity,
+          distanceMeters: upsaDist,
+          walkMinutes: Math.max(1, Math.ceil(upsaDist / METERS_PER_WALK_MINUTE)),
+          label: `Est. ${Math.max(1, Math.ceil(upsaDist / METERS_PER_WALK_MINUTE))} min to UPSA`,
+        }
+      : rawProximity;
   const activeAmenities = selectedTierRoom?.amenities ?? room.amenities;
   const updatedAgo = formatRelativeTime(
     selectedTierRoom?.lastUpdatedAt ?? room.lastUpdatedAt
@@ -215,7 +232,7 @@ function RoomDetailContent() {
   const inspectionNotes =
     selectedTierRoom?.inspectionNotes ?? room.inspectionNotes;
 
-  const agentPhone = room.agent?.phone || "+233240001122";
+  const agentPhone = room.agent?.phone || SUPPORT_PHONE_E164;
   const cleanPhone = agentPhone.replace(/\D/g, "");
   const whatsappMsg = encodeURIComponent(
     `Hi Agent, I am inspecting ${room.hostel.name} (${currentType} for ${formatGHS(
@@ -326,6 +343,7 @@ function RoomDetailContent() {
                       src={videoUrl}
                       controls
                       autoPlay
+                      muted
                       playsInline
                       className="w-full h-full object-cover bg-black"
                     />
@@ -355,7 +373,7 @@ function RoomDetailContent() {
                       Agent Walkthrough Video
                     </p>
                     <p className="font-body-sm text-xs text-on-primary-container max-w-xs">
-                      No video clip attached to this unit yet. Request a live WhatsApp video walk from Agent {room.agent?.fullName || "Kofi"} below.
+                      No video clip attached to this unit yet. Request a live WhatsApp video walk from {room.agent?.fullName || "CampusNest Support"} below.
                     </p>
                   </div>
                 )
@@ -364,7 +382,10 @@ function RoomDetailContent() {
                   <img
                     src={photoUrl}
                     alt={room.hostel.name}
-                    className="w-full h-full object-cover transition-all"
+                    width={800}
+                    height={512}
+                    fetchPriority="high"
+                    className="w-full h-full object-cover transition-opacity"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-primary/70 via-transparent to-primary/30" />
                   {galleryPhotos.length > 1 && (
@@ -435,7 +456,7 @@ function RoomDetailContent() {
                   <div className="flex items-center gap-2">
                     <AppIcon name="verified" className="text-secondary-fixed text-[18px]" />
                     <span className="font-body-sm text-xs font-medium">
-                      Verified by Agent {room.agent?.fullName || "Kofi"} • <span className="font-label-mono text-[11px] opacity-80">{updatedAgo}</span>
+                      Verified by {room.agent?.fullName || "CampusNest Scout"} • <span className="font-label-mono text-[11px] opacity-80">{updatedAgo}</span>
                     </span>
                   </div>
                   <span className="font-label-mono text-[10px] text-white/90 bg-primary/40 px-2 py-0.5 rounded-full backdrop-blur-sm">
@@ -488,7 +509,7 @@ function RoomDetailContent() {
             <div className="text-xs font-label-mono uppercase tracking-wider text-on-surface-variant font-bold mb-1.5">
               Available Room Configurations:
             </div>
-            <div className="grid grid-cols-3 gap-2.5 bg-surface-container-low p-1.5 rounded-xl border border-surface-container">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 bg-surface-container-low p-1.5 rounded-xl border border-surface-container">
               {room.hostel.rooms && room.hostel.rooms.length > 0 ? (
                 room.hostel.rooms.map((sibling) => {
                   const isActive = selectedTierRoom?.id === sibling.id;
@@ -590,7 +611,7 @@ function RoomDetailContent() {
                         <span className="font-label-md text-xs font-bold text-on-surface">
                           Polytank &amp; Borehole Water
                         </span>
-                        <span className="font-label-mono text-[9px] text-secondary font-medium">
+                        <span className="font-label-mono text-[11px] text-secondary font-medium">
                           {waterChecked ? "Flowing" : "Unchecked"}
                         </span>
                       </div>
@@ -601,7 +622,7 @@ function RoomDetailContent() {
                       </p>
                     </div>
                   </div>
-                  <span className={`font-label-mono text-[9px] px-2 py-0.5 rounded font-bold shrink-0 ${
+                  <span className={`font-label-mono text-[11px] px-2 py-0.5 rounded font-bold shrink-0 ${
                     waterChecked
                       ? "bg-secondary-fixed/50 text-secondary"
                       : "bg-surface-container text-on-surface-variant"
@@ -621,7 +642,7 @@ function RoomDetailContent() {
                         <span className="font-label-md text-xs font-bold text-on-surface">
                           24/7 Porter &amp; Gate Security
                         </span>
-                        <span className="font-label-mono text-[9px] text-on-surface-variant font-medium">
+                        <span className="font-label-mono text-[11px] text-on-surface-variant font-medium">
                           {securityChecked ? "Checked" : "Unchecked"}
                         </span>
                       </div>
@@ -632,7 +653,7 @@ function RoomDetailContent() {
                       </p>
                     </div>
                   </div>
-                  <span className={`font-label-mono text-[9px] px-2 py-0.5 rounded font-bold shrink-0 ${
+                  <span className={`font-label-mono text-[11px] px-2 py-0.5 rounded font-bold shrink-0 ${
                     securityChecked
                       ? "bg-secondary-fixed/50 text-secondary"
                       : "bg-surface-container text-on-surface-variant"
@@ -703,7 +724,7 @@ function RoomDetailContent() {
       </main>
 
       {/* 💳 STICKY BOTTOM CHECKOUT & SCOUT BAR */}
-      <div className="fixed bottom-0 left-0 right-0 z-40 bg-surface-container-lowest/95 backdrop-blur-md px-4 py-2.5 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] border-t border-surface-container">
+      <div className="fixed bottom-0 left-0 right-0 z-40 bg-surface-container-lowest/95 backdrop-blur-md px-4 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(0,0,0,0.06)] border-t border-surface-container">
         <div className="flex items-center justify-between gap-3 max-w-2xl mx-auto">
           <div className="flex flex-col min-w-0">
             <div className="flex items-baseline gap-1 font-label-mono">
@@ -755,79 +776,83 @@ function RoomDetailContent() {
       </div>
 
       {/* 🔒 ESCROW BOTTOM SHEET MODAL */}
-      {showEscrowModal && (
-        <div className="fixed inset-0 z-50 bg-primary/60 backdrop-blur-sm flex flex-col justify-end p-4">
-          <div className="bg-surface-container-lowest max-w-md w-full mx-auto rounded-2xl p-5 shadow-2xl flex flex-col gap-3 border border-surface-container">
-            <div className="w-10 h-1 bg-surface-container-high rounded-full self-center mb-1" />
+      <Modal
+        open={showEscrowModal}
+        onClose={() => setShowEscrowModal(false)}
+        ariaLabel={`Book ${currentType} safely`}
+        backdropClassName="fixed inset-0 z-50 bg-primary/60 backdrop-blur-sm flex flex-col justify-end p-4 overscroll-contain"
+        containerClassName="bg-surface-container-lowest max-w-md w-full mx-auto rounded-2xl p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl flex flex-col gap-3 border border-surface-container max-h-[90dvh] overflow-y-auto overscroll-contain"
+      >
+        <div className="w-10 h-1 bg-surface-container-high rounded-full self-center mb-1" />
 
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <AppIcon name="verified" className="text-secondary text-2xl" />
-                <div>
-                  <h3 className="font-headline-sm text-sm text-on-surface font-bold">
-                    Book {currentType} Safely
-                  </h3>
-                  <span className="font-label-mono text-[10px] text-secondary font-bold">
-                    SAFE PAYMENT PROTECTION
-                  </span>
-                </div>
-              </div>
-              <button
-                onClick={() => setShowEscrowModal(false)}
-                className="w-8 h-8 rounded-full bg-surface-container flex items-center justify-center text-on-surface font-bold text-xs"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="bg-surface-container-low p-3.5 rounded-xl flex flex-col gap-2 font-label-mono text-xs border border-surface-container">
-              <div className="flex justify-between items-center">
-                <span className="text-on-surface-variant">Selected Room:</span>
-                <span className="font-bold text-on-surface">{currentType}</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-on-surface-variant">Hostel:</span>
-                <span className="font-bold text-on-surface">{room.hostel.name}</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-on-surface-variant">Rent Amount:</span>
-                <span className="font-bold text-secondary text-sm">{formatGHS(currentPrice)}</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-on-surface-variant">Paid Out To Hostel:</span>
-                <span className="text-secondary font-bold">After you collect keys</span>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 text-on-surface-variant text-[11px] font-medium">
-              <AppIcon name="security" className="text-secondary text-[16px]" />
-              <span>Your money stays safe with CampusNest until you collect your key.</span>
-            </div>
-
-            <div className="flex flex-col gap-2 pt-1">
-              <Link
-                href={`/checkout/${selectedTierRoom?.id || room.id}`}
-                onClick={() => setShowEscrowModal(false)}
-                className="w-full py-3 rounded-lg bg-secondary text-white font-label-md text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm hover:bg-on-secondary-container transition"
-              >
-                <AppIcon name="lock" className="text-[16px]" />
-                <span>Continue to MoMo Payment</span>
-              </Link>
-
-              <a
-                href={`https://wa.me/${cleanPhone}?text=${whatsappMsg}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => setShowEscrowModal(false)}
-                className="w-full py-2.5 rounded-lg bg-surface-container-high text-on-surface font-label-md text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-surface-container-highest transition"
-              >
-                <AppIcon name="chat" className="text-[16px] text-secondary" />
-                <span>Ask Agent on WhatsApp First</span>
-              </a>
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <AppIcon name="verified" className="text-secondary text-2xl" />
+            <div>
+              <h3 className="font-headline-sm text-sm text-on-surface font-bold">
+                Book {currentType} Safely
+              </h3>
+              <span className="font-label-mono text-[11px] text-secondary font-bold">
+                SAFE PAYMENT PROTECTION
+              </span>
             </div>
           </div>
+          <button
+            type="button"
+            aria-label="Close modal"
+            onClick={() => setShowEscrowModal(false)}
+            className="w-8 h-8 rounded-full bg-surface-container flex items-center justify-center text-on-surface font-bold text-xs cursor-pointer"
+          >
+            ✕
+          </button>
         </div>
-      )}
+
+        <div className="bg-surface-container-low p-3.5 rounded-xl flex flex-col gap-2 font-label-mono text-xs border border-surface-container">
+          <div className="flex justify-between items-center">
+            <span className="text-on-surface-variant">Selected Room:</span>
+            <span className="font-bold text-on-surface">{currentType}</span>
+          </div>
+          <div className="flex justify-between items-center">
+            <span className="text-on-surface-variant">Hostel:</span>
+            <span className="font-bold text-on-surface">{room.hostel.name}</span>
+          </div>
+          <div className="flex justify-between items-center">
+            <span className="text-on-surface-variant">Rent Amount:</span>
+            <span className="font-bold text-secondary text-sm">{formatGHS(currentPrice)}</span>
+          </div>
+          <div className="flex justify-between items-center">
+            <span className="text-on-surface-variant">Paid Out To Hostel:</span>
+            <span className="text-secondary font-bold">After you collect keys</span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 text-on-surface-variant text-[11px] font-medium">
+          <AppIcon name="security" className="text-secondary text-[16px]" />
+          <span>Your money stays safe with CampusNest until you collect your key.</span>
+        </div>
+
+        <div className="flex flex-col gap-2 pt-1">
+          <Link
+            href={`/checkout/${selectedTierRoom?.id || room.id}`}
+            onClick={() => setShowEscrowModal(false)}
+            className="w-full py-3 rounded-lg bg-secondary text-white font-label-md text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm hover:bg-on-secondary-container transition-colors"
+          >
+            <AppIcon name="lock" className="text-[16px]" />
+            <span>Continue to MoMo Payment</span>
+          </Link>
+
+          <a
+            href={`https://wa.me/${cleanPhone}?text=${whatsappMsg}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => setShowEscrowModal(false)}
+            className="w-full py-2.5 rounded-lg bg-surface-container-high text-on-surface font-label-md text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-surface-container-highest transition-colors"
+          >
+            <AppIcon name="chat" className="text-[16px] text-secondary" />
+            <span>Ask Agent on WhatsApp First</span>
+          </a>
+        </div>
+      </Modal>
     </div>
   );
 }

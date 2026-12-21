@@ -42,3 +42,8 @@ next-env.d.ts
 
 /app/generated/prisma
 /uploads
+AGENTS.md
+GO_LIVE.md
+UI_UX_IMPROVEMENT_PLAN.md
+.vercel
+.env*

@@ -191,6 +191,8 @@ model Booking {
   reference        String        @unique
   gatewayReference String?       @unique
   porterPin        String
+  pinFailedAttempts Int          @default(0)
+  pinLockedUntil    DateTime?
   roomId           String
   room             Room          @relation(fields: [roomId], references: [id], onDelete: Restrict)
   hostelId         String

@@ -97,10 +97,7 @@ export function getSmsProvider(): SmsProvider {
   const hubtelId = process.env.HUBTEL_CLIENT_ID?.trim();
   const hubtelSecret = process.env.HUBTEL_CLIENT_SECRET?.trim();
 
-  if (
-    process.env.NODE_ENV === "production" &&
-    (!preferred || preferred === "dev")
-  ) {
+  if (process.env.NODE_ENV === "production" && preferred === "dev") {
     throw new Error(
       "A real SMS provider must be configured in production; SMS_PROVIDER cannot be dev."
     );
@@ -118,9 +115,14 @@ export function getSmsProvider(): SmsProvider {
     }
   }
 
-  if (process.env.NODE_ENV === "production" && preferred && preferred !== "dev") {
+  if (process.env.NODE_ENV === "production") {
+    if (preferred) {
+      throw new Error(
+        `SMS provider "${preferred}" selected, but required credentials are missing.`
+      );
+    }
     throw new Error(
-      `SMS provider "${preferred}" selected, but required credentials are missing.`
+      "A real SMS provider must be configured in production (set ARKESEL_API_KEY or HUBTEL_CLIENT_ID/HUBTEL_CLIENT_SECRET)."
     );
   }
 

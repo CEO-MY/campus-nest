@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/auth";
 import { isLiveMoMoConfigured, verifyPaystackTransaction } from "@/lib/payments";
-import { releaseExpiredPendingBookings } from "@/lib/bookings";
+import {
+  reconcilePaidBooking,
+  releaseExpiredPendingBookings,
+} from "@/lib/bookings";
+import { SUPPORT_PHONE_E164 } from "@/lib/support-contact";
 
 export async function GET(
   _req: NextRequest,
@@ -14,31 +18,33 @@ export async function GET(
 
     const { reference } = await params;
 
-    let booking = await prisma.booking.findUnique({
-      where: { reference },
-      include: {
-        hostel: {
-          select: {
-            id: true,
-            name: true,
-            addressDescription: true,
-            campusVicinity: true,
-            claimedById: true,
-          },
+    const bookingInclude = {
+      hostel: {
+        select: {
+          id: true,
+          name: true,
+          addressDescription: true,
+          campusVicinity: true,
+          claimedById: true,
         },
-        room: {
-          select: {
-            id: true,
-            roomType: true,
-            agent: {
-              select: {
-                fullName: true,
-                phone: true,
-              },
+      },
+      room: {
+        select: {
+          id: true,
+          roomType: true,
+          agent: {
+            select: {
+              fullName: true,
+              phone: true,
             },
           },
         },
       },
+    } as const;
+
+    let booking = await prisma.booking.findUnique({
+      where: { reference },
+      include: bookingInclude,
     });
 
     if (!booking) {
@@ -56,8 +62,40 @@ export async function GET(
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    // Expire stale unpaid PENDING booking if past TTL
+    // Verify directly with Paystack BEFORE expiring a PENDING booking (and also
+    // reconcile late payments on FAILED/CANCELLED rows with a gatewayReference).
+    const shouldVerifyWithPaystack =
+      isLiveMoMoConfigured() &&
+      (booking.paymentStatus === "PENDING" ||
+        (booking.paymentStatus === "FAILED" &&
+          booking.escrowStatus === "CANCELLED" &&
+          Boolean(booking.gatewayReference)));
+
+    let confirmedPaid = false;
+    if (shouldVerifyWithPaystack) {
+      const check = await verifyPaystackTransaction(
+        booking.gatewayReference || booking.reference
+      );
+      if (check.paid) {
+        const outcome = await reconcilePaidBooking(
+          booking.id,
+          check.amountGhs,
+          check.currency
+        );
+        if (outcome !== "ignored") {
+          confirmedPaid = true;
+          const refreshed = await prisma.booking.findUnique({
+            where: { id: booking.id },
+            include: bookingInclude,
+          });
+          if (refreshed) booking = refreshed;
+        }
+      }
+    }
+
+    // Only expire unpaid PENDING booking past TTL if Paystack did not confirm payment.
     if (
+      !confirmedPaid &&
       booking.paymentStatus === "PENDING" &&
       booking.expiresAt &&
       booking.expiresAt <= new Date()
@@ -65,67 +103,9 @@ export async function GET(
       await releaseExpiredPendingBookings(booking.room.id);
       const refreshed = await prisma.booking.findUnique({
         where: { id: booking.id },
-        include: {
-          hostel: {
-            select: {
-              id: true,
-              name: true,
-              addressDescription: true,
-              campusVicinity: true,
-              claimedById: true,
-            },
-          },
-          room: {
-            select: {
-              id: true,
-              roomType: true,
-              agent: {
-                select: {
-                  fullName: true,
-                  phone: true,
-                },
-              },
-            },
-          },
-        },
+        include: bookingInclude,
       });
       if (refreshed) booking = refreshed;
-    }
-
-    // If Paystack payment is still pending, verify directly with Paystack
-    if (booking.paymentStatus === "PENDING" && isLiveMoMoConfigured()) {
-      const check = await verifyPaystackTransaction(
-        booking.gatewayReference || booking.reference
-      );
-      if (check.paid && check.amountGhs >= booking.totalAmount) {
-        booking = await prisma.booking.update({
-          where: { id: booking.id },
-          data: { paymentStatus: "PAID", expiresAt: null },
-          include: {
-            hostel: {
-              select: {
-                id: true,
-                name: true,
-                addressDescription: true,
-                campusVicinity: true,
-                claimedById: true,
-              },
-            },
-            room: {
-              select: {
-                id: true,
-                roomType: true,
-                agent: {
-                  select: {
-                    fullName: true,
-                    phone: true,
-                  },
-                },
-              },
-            },
-          },
-        });
-      }
     }
 
     return NextResponse.json({
@@ -155,7 +135,7 @@ export async function GET(
         refundedAt: booking.refundedAt?.toISOString() ?? null,
         refundReference: booking.refundReference,
         agentName: booking.room.agent?.fullName || "CampusNest Scout",
-        agentPhone: booking.room.agent?.phone || "+233240001122",
+        agentPhone: booking.room.agent?.phone || SUPPORT_PHONE_E164,
         createdAt: booking.createdAt.toISOString(),
       },
     });

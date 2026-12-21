@@ -27,11 +27,22 @@ export function isPilotOtpEnabled(): boolean {
   );
 }
 
+function getOtpHashSalt(): string {
+  const configured = process.env.JWT_SECRET?.trim();
+  if (configured && configured.length >= 16) {
+    return configured;
+  }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "JWT_SECRET environment variable must be set (min 16 characters) in production."
+    );
+  }
+  return "campusnest-dev-otp-hash-salt-2026";
+}
+
 function hashOtp(phone: string, code: string): string {
-  const salt =
-    process.env.JWT_SECRET?.trim() || "campusnest-dev-otp-hash-salt-2026";
   return crypto
-    .createHmac("sha256", salt)
+    .createHmac("sha256", getOtpHashSalt())
     .update(`${phone}:${code}`)
     .digest("hex");
 }

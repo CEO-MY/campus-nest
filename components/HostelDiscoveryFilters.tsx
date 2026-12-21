@@ -4,8 +4,14 @@ import { useState } from "react";
 import { DISCOVERY_AMENITIES, DISCOVERY_AREAS, DISCOVERY_ROOM_TYPES, DiscoveryFilters,
   EMPTY_DISCOVERY_FILTERS, WALK_LIMITS } from "@/lib/hostel-discovery";
 
-export function HostelDiscoveryFilters({ onApply }: { onApply: (filters: DiscoveryFilters) => void }) {
-  const [draft, setDraft] = useState<DiscoveryFilters>(EMPTY_DISCOVERY_FILTERS);
+export function HostelDiscoveryFilters({
+  value,
+  onApply,
+}: {
+  value?: DiscoveryFilters;
+  onApply: (filters: DiscoveryFilters) => void;
+}) {
+  const [draft, setDraft] = useState<DiscoveryFilters>(value ?? EMPTY_DISCOVERY_FILTERS);
   const [error, setError] = useState("");
   const update = (key: "area" | "walkMinutes" | "minPrice" | "maxPrice", value: string) =>
     setDraft((previous) => ({ ...previous, [key]: value }));

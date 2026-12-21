@@ -68,6 +68,7 @@ export async function initializePaystackMoMo(
 export async function verifyPaystackTransaction(reference: string): Promise<{
   paid: boolean;
   amountGhs: number;
+  currency: string | null;
   channel: string | null;
 }> {
   const secret = getPaystackSecret();
@@ -82,14 +83,17 @@ export async function verifyPaystackTransaction(reference: string): Promise<{
 
   const payload = await res.json();
   if (!res.ok || !payload.status) {
-    return { paid: false, amountGhs: 0, channel: null };
+    return { paid: false, amountGhs: 0, currency: null, channel: null };
   }
 
   const paid = payload.data?.status === "success";
   const amountGhs = Number(payload.data?.amount || 0) / 100;
+  const currency = payload.data?.currency
+    ? String(payload.data.currency).toUpperCase()
+    : null;
   const channel = payload.data?.channel || null;
 
-  return { paid, amountGhs, channel };
+  return { paid, amountGhs, currency, channel };
 }
 
 export function verifyPaystackWebhookSignature(
@@ -194,6 +198,21 @@ export async function createPaystackTransferRecipient(params: {
   return { recipientCode: String(payload.data.recipient_code) };
 }
 
+export class PaystackTransferError extends Error {
+  readonly isDefinitiveRejection: boolean;
+  readonly statusCode?: number;
+
+  constructor(
+    message: string,
+    options: { isDefinitiveRejection: boolean; statusCode?: number }
+  ) {
+    super(message);
+    this.name = "PaystackTransferError";
+    this.isDefinitiveRejection = options.isDefinitiveRejection;
+    this.statusCode = options.statusCode;
+  }
+}
+
 export async function initiatePaystackTransfer(params: {
   amountGhs: number;
   recipientCode: string;
@@ -217,9 +236,41 @@ export async function initiatePaystackTransfer(params: {
     }),
   });
 
-  const payload = await res.json();
-  if (!res.ok || !payload.status || !payload.data?.transfer_code) {
-    throw new Error(payload.message || "Failed to initiate Paystack transfer.");
+  let payload: {
+    status?: boolean;
+    message?: string;
+    data?: { transfer_code?: string; reference?: string; status?: string };
+  } | null = null;
+  try {
+    payload = await res.json();
+  } catch {
+    throw new PaystackTransferError(
+      "Unexpected response from Paystack while initiating transfer.",
+      { isDefinitiveRejection: false, statusCode: res.status }
+    );
+  }
+
+  if (!res.ok) {
+    const isDefinitiveRejection =
+      res.status >= 400 && res.status < 500 && res.status !== 408;
+    throw new PaystackTransferError(
+      payload?.message || "Failed to initiate Paystack transfer.",
+      { isDefinitiveRejection, statusCode: res.status }
+    );
+  }
+
+  if (!payload?.status) {
+    throw new PaystackTransferError(
+      payload?.message || "Paystack rejected the transfer request.",
+      { isDefinitiveRejection: true, statusCode: res.status }
+    );
+  }
+
+  if (!payload.data?.transfer_code) {
+    throw new PaystackTransferError(
+      payload?.message || "Paystack did not return a transfer confirmation code.",
+      { isDefinitiveRejection: false, statusCode: res.status }
+    );
   }
 
   return {
@@ -227,6 +278,21 @@ export async function initiatePaystackTransfer(params: {
     reference: String(payload.data.reference || params.reference),
     status: String(payload.data.status || "pending").toUpperCase(),
   };
+}
+
+export class PaystackRefundError extends Error {
+  readonly isDefinitiveRejection: boolean;
+  readonly statusCode?: number;
+
+  constructor(
+    message: string,
+    options: { isDefinitiveRejection: boolean; statusCode?: number }
+  ) {
+    super(message);
+    this.name = "PaystackRefundError";
+    this.isDefinitiveRejection = options.isDefinitiveRejection;
+    this.statusCode = options.statusCode;
+  }
 }
 
 export async function createPaystackRefund(params: {
@@ -248,9 +314,34 @@ export async function createPaystackRefund(params: {
     }),
   });
 
-  const payload = await res.json();
-  if (!res.ok || !payload.status) {
-    throw new Error(payload.message || "Failed to initiate Paystack refund.");
+  let payload: {
+    status?: boolean;
+    message?: string;
+    data?: { id?: string | number; transaction_reference?: string; status?: string };
+  } | null = null;
+  try {
+    payload = await res.json();
+  } catch {
+    throw new PaystackRefundError(
+      "Unexpected response from Paystack while initiating refund.",
+      { isDefinitiveRejection: false, statusCode: res.status }
+    );
+  }
+
+  if (!res.ok) {
+    const isDefinitiveRejection =
+      res.status >= 400 && res.status < 500 && res.status !== 408;
+    throw new PaystackRefundError(
+      payload?.message || "Failed to initiate Paystack refund.",
+      { isDefinitiveRejection, statusCode: res.status }
+    );
+  }
+
+  if (!payload?.status) {
+    throw new PaystackRefundError(
+      payload?.message || "Paystack rejected the refund request.",
+      { isDefinitiveRejection: true, statusCode: res.status }
+    );
   }
 
   return {

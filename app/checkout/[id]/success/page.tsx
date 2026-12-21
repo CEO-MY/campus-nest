@@ -6,6 +6,7 @@ import Link from "next/link";
 import QRCode from "qrcode";
 import { formatGHS } from "@/lib/utils";
 import { AppIcon } from "@/components/AppIcon";
+import { Modal } from "@/components/Modal";
 
 interface EscrowPass {
   reference: string;
@@ -579,55 +580,62 @@ function SuccessContent() {
         </div>
       </main>
 
-      {showRefundModal && (
-        <div className="fixed inset-0 z-50 bg-primary-container/55 backdrop-blur-xs flex items-center justify-center p-4">
-          <form
-            onSubmit={handleRequestRefund}
-            className="bg-surface-container-lowest rounded-2xl max-w-md w-full p-5 shadow-2xl border border-surface-container space-y-4"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="font-headline-sm text-base font-bold text-on-surface">
-                Request Escrow Refund
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowRefundModal(false)}
-                className="text-xs font-bold text-on-surface-variant cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-            <p className="text-xs text-on-surface-variant leading-relaxed">
-              Your {formatGHS(pass.totalAmount)} deposit is still held safely in escrow. Tell our quality team what didn&apos;t match and we&apos;ll process your refund.
-            </p>
+      <Modal
+        open={showRefundModal}
+        onClose={() => setShowRefundModal(false)}
+        ariaLabel="Request Escrow Refund"
+        containerClassName="bg-surface-container-lowest rounded-2xl max-w-md w-full p-5 shadow-2xl border border-surface-container max-h-[90dvh] overflow-y-auto overscroll-contain"
+      >
+        <form onSubmit={handleRequestRefund} className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="font-headline-sm text-base font-bold text-on-surface">
+              Request Escrow Refund
+            </h3>
+            <button
+              type="button"
+              aria-label="Close modal"
+              onClick={() => setShowRefundModal(false)}
+              className="w-8 h-8 rounded-full bg-surface-container flex items-center justify-center text-xs font-bold text-on-surface-variant cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
+          <p className="text-xs text-on-surface-variant leading-relaxed">
+            Your {formatGHS(pass.totalAmount)} deposit is still held safely in escrow. Tell our quality team what didn&apos;t match and we&apos;ll process your refund.
+          </p>
+          <div className="space-y-1.5">
+            <label htmlFor="refund-reason" className="block text-xs font-semibold text-on-surface">
+              Reason for refund request
+            </label>
             <textarea
+              id="refund-reason"
               required
               minLength={5}
               rows={3}
               value={refundReasonInput}
               onChange={(e) => setRefundReasonInput(e.target.value)}
-              placeholder="e.g. No running water on arrival, or room differs from photos..."
-              className="w-full p-3 rounded-xl border border-surface-container bg-surface-container-low text-xs text-on-surface focus:outline-none focus:border-secondary"
+              placeholder="e.g. No running water on arrival, or room differs from photos…"
+              className="w-full p-3 rounded-xl border border-surface-container bg-surface-container-low text-xs text-on-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary"
             />
-            <div className="flex gap-2">
-              <button
-                type="submit"
-                disabled={submittingRefund || refundReasonInput.trim().length < 5}
-                className="flex-1 py-2.5 rounded-xl bg-error text-on-error text-xs font-bold cursor-pointer disabled:opacity-50"
-              >
-                {submittingRefund ? "Submitting…" : "Submit Refund Request"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowRefundModal(false)}
-                className="px-4 py-2.5 rounded-xl bg-surface-container text-on-surface text-xs font-semibold cursor-pointer"
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="submit"
+              disabled={submittingRefund || refundReasonInput.trim().length < 5}
+              className="flex-1 py-2.5 rounded-xl bg-error text-on-error text-xs font-bold cursor-pointer disabled:opacity-50"
+            >
+              {submittingRefund ? "Submitting…" : "Submit Refund Request"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowRefundModal(false)}
+              className="px-4 py-2.5 rounded-xl bg-surface-container text-on-surface text-xs font-semibold cursor-pointer"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

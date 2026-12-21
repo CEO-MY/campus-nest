@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useState, useRef, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { AppIcon } from "@/components/AppIcon";
 import { SUPPORT_WHATSAPP_URL } from "@/lib/support-contact";
@@ -34,12 +34,41 @@ const ROLE_OPTIONS: {
   },
 ];
 
+function getSafeNextPath(rawNext: string | null): string | null {
+  if (!rawNext) return null;
+  if (!rawNext.startsWith("/") || rawNext.startsWith("//") || rawNext.startsWith("/login")) {
+    return null;
+  }
+  return rawNext;
+}
+
 export default function LoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-[100dvh] bg-surface flex items-center justify-center px-4">
+          <div className="text-center space-y-2">
+            <AppIcon name="progress_activity" className="text-3xl text-secondary animate-spin" />
+            <p className="font-label-mono text-xs text-on-surface-variant uppercase tracking-wider">
+              Loading Sign In…
+            </p>
+          </div>
+        </div>
+      }
+    >
+      <LoginContent />
+    </Suspense>
+  );
+}
+
+function LoginContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const safeNextPath = getSafeNextPath(searchParams.get("next"));
   const [step, setStep] = useState<"PHONE" | "OTP">("PHONE");
   const [phone, setPhone] = useState("");
   const [fullName, setFullName] = useState("");
-  const [role, setRole] = useState<UserRoleOption>("AGENT");
+  const [role, setRole] = useState<UserRoleOption>("STUDENT");
   const [otpDigits, setOtpDigits] = useState<string[]>(["", "", "", ""]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -128,7 +157,9 @@ export default function LoginPage() {
         throw new Error(data.error || "Invalid OTP code");
       }
 
-      if (data.user.role === "ADMIN") {
+      if (safeNextPath) {
+        router.push(safeNextPath);
+      } else if (data.user.role === "ADMIN") {
         router.push("/admin");
       } else if (data.user.role === "HOSTEL_MANAGER") {
         router.push("/manager");
@@ -321,7 +352,7 @@ export default function LoginPage() {
                         <span className="font-label-md text-[11px] font-bold leading-tight">
                           {item.label}
                         </span>
-                        <span className="font-body-sm text-[9px] text-on-surface-variant leading-tight">
+                        <span className="font-body-sm text-[11px] text-on-surface-variant leading-tight">
                           {item.sublabel}
                         </span>
                       </button>
@@ -333,22 +364,26 @@ export default function LoginPage() {
               {/* Ghana Phone Input */}
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="font-label-md text-xs font-bold text-on-surface">
+                  <label htmlFor="login-phone" className="font-label-md text-xs font-bold text-on-surface">
                     Mobile Number
                   </label>
-                  <span className="font-label-mono text-[10px] text-secondary font-semibold">
+                  <span className="font-label-mono text-[11px] text-secondary font-semibold">
                     MTN • Telecel • AT
                   </span>
                 </div>
-                <div className="flex items-center rounded-xl bg-surface-container-low border border-outline-variant/40 focus-within:border-secondary focus-within:ring-1 focus-within:ring-secondary px-3 h-10 transition-all">
+                <div className="flex items-center rounded-xl bg-surface-container-low border border-outline-variant/40 focus-within:border-secondary focus-within:ring-1 focus-within:ring-secondary px-3 h-10 transition-colors">
                   <div className="flex items-center gap-1.5 pr-2.5 border-r border-outline-variant/40 text-on-surface font-label-mono text-xs font-bold shrink-0">
-                    <span>🇬🇭</span>
+                    <span aria-hidden="true">🇬🇭</span>
                     <span>+233</span>
                   </div>
                   <input
+                    id="login-phone"
+                    name="phone"
                     type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
                     required
-                    placeholder="024 000 1122"
+                    placeholder="024 123 4567"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     className="flex-1 bg-transparent px-3 font-label-mono text-sm font-semibold text-on-surface placeholder:text-on-surface-variant/40 focus:outline-none"
@@ -357,6 +392,7 @@ export default function LoginPage() {
                     <button
                       type="button"
                       onClick={() => setPhone("")}
+                      aria-label="Clear phone number"
                       className="text-on-surface-variant hover:text-on-surface p-1 cursor-pointer"
                     >
                       <AppIcon name="cancel" className="text-[15px]" />
@@ -367,17 +403,20 @@ export default function LoginPage() {
 
               {/* Full Name (Optional) */}
               <div>
-                <label className="block font-label-md text-xs font-bold text-on-surface mb-1">
+                <label htmlFor="login-fullname" className="block font-label-md text-xs font-bold text-on-surface mb-1">
                   Full Name{" "}
                   <span className="font-normal text-on-surface-variant">
                     (Optional)
                   </span>
                 </label>
-                <div className="flex items-center rounded-xl bg-surface-container-low border border-outline-variant/40 focus-within:border-secondary focus-within:ring-1 focus-within:ring-secondary px-3 h-10 transition-all">
+                <div className="flex items-center rounded-xl bg-surface-container-low border border-outline-variant/40 focus-within:border-secondary focus-within:ring-1 focus-within:ring-secondary px-3 h-10 transition-colors">
                   <AppIcon name="badge" className="text-[17px] text-on-surface-variant mr-2" />
                   <input
+                    id="login-fullname"
+                    name="fullName"
                     type="text"
-                    placeholder="e.g. Kofi Mensah"
+                    autoComplete="name"
+                    placeholder="e.g. Ama Boateng"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     className="flex-1 bg-transparent font-body-sm text-sm text-on-surface placeholder:text-on-surface-variant/40 focus:outline-none"
@@ -481,6 +520,8 @@ export default function LoginPage() {
                     }}
                     type="text"
                     inputMode="numeric"
+                    autoComplete={idx === 0 ? "one-time-code" : "off"}
+                    aria-label={`Verification code digit ${idx + 1}`}
                     maxLength={4}
                     value={digit}
                     onChange={(e) => handleOtpChange(idx, e.target.value)}

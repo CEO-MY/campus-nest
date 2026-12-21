@@ -6,6 +6,7 @@ import { checkoutSchema, parseJsonBody } from "@/lib/validators";
 import { formatGhanaPhone } from "@/lib/utils";
 import { initializePaystackMoMo, isLiveMoMoConfigured } from "@/lib/payments";
 import { calculateBookingPricing } from "@/lib/pricing";
+import { SUPPORT_PHONE_E164 } from "@/lib/support-contact";
 import {
   generateBookingReference,
   PENDING_CHECKOUT_TTL_MS,
@@ -181,7 +182,7 @@ export async function POST(req: NextRequest) {
         studentName: booking.studentName,
         escrowStatus: booking.escrowStatus,
         agentName: room.agent?.fullName || "CampusNest Scout",
-        agentPhone: room.agent?.phone || "+233240001122",
+        agentPhone: room.agent?.phone || SUPPORT_PHONE_E164,
         createdAt: booking.createdAt.toISOString(),
       },
     });
