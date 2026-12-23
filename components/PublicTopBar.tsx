@@ -201,7 +201,7 @@ export function PublicTopBar({
 
   return (
     <header
-      className={`fixed top-0 left-0 right-0 z-50 text-white backdrop-blur-xl border-b transition-all duration-300 ${
+      className={`cn-public-header fixed top-0 left-0 right-0 z-50 text-white backdrop-blur-xl border-b transition-all duration-300 ${
         scrolled
           ? "bg-slate-950/98 border-white/15 shadow-[0_10px_32px_rgba(2,6,23,0.48)]"
           : "bg-slate-950/95 border-white/10 shadow-[0_2px_16px_rgba(0,0,0,0.28)]"
@@ -254,7 +254,7 @@ export function PublicTopBar({
           ref={navRef}
           aria-label="Primary Navigation"
           onMouseLeave={() => setHoveredTab(null)}
-          className="relative hidden lg:flex items-center gap-0.5 rounded-full bg-white/[0.05] p-1.5 backdrop-blur-md"
+          className="cn-public-nav relative hidden lg:flex items-center gap-0.5 rounded-full bg-white/[0.05] p-1.5 backdrop-blur-md"
         >
           {/* Hover Ghost Pill */}
           <span

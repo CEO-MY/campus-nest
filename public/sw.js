@@ -1,4 +1,5 @@
 const CACHE_NAME = "campusnest-pwa-v4";
+const IS_LOCAL_PREVIEW = ["localhost", "127.0.0.1", "[::1]"].includes(self.location.hostname);
 const STATIC_ASSETS = [
   "/",
   "/manifest.json",
@@ -19,6 +20,10 @@ const PRIVATE_ROUTE_PREFIXES = [
 ];
 
 self.addEventListener("install", (event) => {
+  if (IS_LOCAL_PREVIEW) {
+    event.waitUntil(self.skipWaiting());
+    return;
+  }
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
       return Promise.allSettled(
@@ -43,6 +48,7 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("fetch", (event) => {
+  if (IS_LOCAL_PREVIEW) return;
   const { request } = event;
   if (request.method !== "GET") return;
   if (request.headers.has("range")) return;

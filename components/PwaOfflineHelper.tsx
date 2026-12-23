@@ -7,6 +7,10 @@ export function PwaOfflineHelper() {
   const [isOffline, setIsOffline] = useState(false);
 
   useEffect(() => {
+    if (process.env.NODE_ENV === "development") {
+      return;
+    }
+
     // Register Service Worker
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker

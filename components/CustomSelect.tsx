@@ -41,6 +41,7 @@ interface CustomSelectProps {
   leadingIconClassName?: string;
   className?: string;
   buttonClassName?: string;
+  menuClassName?: string;
   disabled?: boolean;
   emptyText?: string;
 }
@@ -68,6 +69,7 @@ export function CustomSelect({
   leadingIconClassName = "",
   className = "",
   buttonClassName = "",
+  menuClassName = "",
   disabled = false,
   emptyText = "No options available",
 }: CustomSelectProps) {
@@ -361,7 +363,7 @@ export function CustomSelect({
               maxHeight: coords.maxHeight,
               zIndex: 9999,
             }}
-            className={`rounded-xl p-1.5 overflow-y-auto overscroll-contain dropdown-menu-enter ${menuContainerClass}`}
+            className={`rounded-xl p-1.5 overflow-y-auto overscroll-contain dropdown-menu-enter ${menuContainerClass} ${menuClassName}`}
           >
             {options.length === 0 ? (
               <div

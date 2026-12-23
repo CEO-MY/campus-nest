@@ -457,19 +457,19 @@ function CheckoutContent() {
       </header>
 
       {/* Main Content: Warm 2-Column Desktop / Single-Column Mobile */}
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-6 sm:py-8">
+      <main className="cn-flow cn-checkout flex-1 max-w-5xl w-full mx-auto px-4 py-6 sm:py-8">
         {/* Stepper Header */}
         <div className="mb-6 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2">
           <div>
-            <p className="font-label-mono text-[11px] uppercase tracking-wider text-secondary font-bold">
-              Safe Room Reservation
+            <p className="cn-page-label">
+              Room reservation
             </p>
             <h1 className="font-headline-lg text-2xl sm:text-[28px] font-extrabold text-on-surface tracking-tight">
-              Confirm &amp; Lock Your Bed
+              Review your booking
             </h1>
           </div>
 
-          <div className="flex items-center gap-2 text-xs font-medium text-on-surface-variant">
+          <div className="cn-checkout-steps flex items-center gap-2 text-xs font-medium text-on-surface-variant">
             <span
               className={`px-2.5 py-1 rounded-full ${
                 verifyStep === "VERIFIED"

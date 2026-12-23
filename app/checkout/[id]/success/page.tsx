@@ -244,7 +244,7 @@ function SuccessContent() {
         </div>
       </header>
 
-      <main className="flex flex-col flex-1 relative w-full pt-16 bg-surface">
+      <main className="cn-flow cn-success flex flex-col flex-1 relative w-full pt-16 bg-surface">
         <div className="flex flex-col w-full px-4 py-3 gap-3.5 max-w-sm mx-auto flex-1 justify-between">
           <div className="flex flex-col gap-3.5">
             {/* Success Banner */}

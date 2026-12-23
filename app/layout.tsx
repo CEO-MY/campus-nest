@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import "./globals.css";
+import "./campus-design.css";
 import { PwaOfflineHelper } from "@/components/PwaOfflineHelper";
 
 export const viewport: Viewport = {
@@ -30,6 +32,24 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className="bg-surface font-body-md text-on-surface antialiased min-h-screen">
+      {process.env.NODE_ENV === "development" && (
+        <Script id="campusnest-local-preview" strategy="beforeInteractive">
+          {`(function () {
+            if (!("serviceWorker" in navigator)) return;
+            var controller = navigator.serviceWorker.controller;
+            navigator.serviceWorker.getRegistration("/").then(function (registration) {
+              var worker = registration && (registration.active || registration.waiting || registration.installing);
+              if (!worker || new URL(worker.scriptURL).pathname !== "/sw.js") return;
+              return registration.unregister().then(function (removed) {
+                if (removed && controller && !sessionStorage.getItem("campusnest-preview-reloaded")) {
+                  sessionStorage.setItem("campusnest-preview-reloaded", "1");
+                  location.reload();
+                }
+              });
+            }).catch(function () {});
+          })();`}
+        </Script>
+      )}
         <a
           href="#main-content"
           className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[200] focus:rounded-lg focus:bg-secondary focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-on-secondary focus:shadow-lg focus:outline-2 focus:outline-offset-2 focus:outline-white"

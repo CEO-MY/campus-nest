@@ -314,7 +314,7 @@ function RoomDetailContent() {
       </header>
 
       {/* 🚀 MAIN CONTENT */}
-      <main className="flex-1 w-full bg-surface pt-16 pb-28 max-w-2xl mx-auto">
+      <main className="cn-flow cn-room flex-1 w-full bg-surface pt-16 pb-28 max-w-2xl mx-auto">
         <div className="flex flex-col w-full gap-4">
           {/* Breadcrumb Navigation */}
           <nav aria-label="Breadcrumb" className="px-4 pt-2.5 flex items-center gap-1.5 text-xs text-on-surface-variant font-medium">
@@ -491,6 +491,11 @@ function RoomDetailContent() {
             )}
           </section>
 
+          <div className="cn-room-summary">
+          <div className="cn-room-summary-title">
+            <h1>{room.hostel.name}</h1>
+            <p><strong>{formatGHS(currentPrice)}</strong> <span>/ {currentPeriod}</span></p>
+          </div>
           {/* 2. Location & Availability Row */}
           <section className="px-4 flex items-center justify-between">
             <div className="flex items-center gap-1.5 min-w-0">
@@ -507,7 +512,7 @@ function RoomDetailContent() {
           {/* 3. Room Tier Switcher */}
           <section className="px-4">
             <div className="text-xs font-label-mono uppercase tracking-wider text-on-surface-variant font-bold mb-1.5">
-              Available Room Configurations:
+              Room options
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 bg-surface-container-low p-1.5 rounded-xl border border-surface-container">
               {room.hostel.rooms && room.hostel.rooms.length > 0 ? (
@@ -548,6 +553,8 @@ function RoomDetailContent() {
               )}
             </div>
           </section>
+
+          </div>
 
           {/* 4. 3 Verified Agent Inspection Checkpoints */}
           <section className="px-4">
@@ -708,14 +715,11 @@ function RoomDetailContent() {
               <div className="min-w-0 flex-1 flex flex-col gap-1">
                 <div className="flex items-center justify-between gap-2">
                   <p className="font-label-md text-xs font-bold text-on-surface">
-                    Safe Payment Guarantee
+                    Before you book
                   </p>
-                  <span className="font-label-mono text-[9px] uppercase bg-secondary-fixed/50 text-secondary px-2 py-0.5 rounded font-bold shrink-0">
-                    Protected Booking
-                  </span>
                 </div>
                 <p className="font-body-sm text-[11px] text-on-surface-variant leading-relaxed">
-                  Your deposit stays safely held by CampusNest. Money is only paid out to the hostel after you inspect the room and collect your key.
+                  Review the room and payment details before confirming your booking. Contact the agent if you need to arrange a visit.
                 </p>
               </div>
             </div>
@@ -769,7 +773,7 @@ function RoomDetailContent() {
               className="h-10 px-4 rounded-lg bg-secondary hover:bg-on-secondary-container active:scale-95 text-white flex items-center justify-center gap-1.5 transition-all shadow-sm font-headline-sm text-xs font-bold"
             >
               <AppIcon name="lock" className="text-[17px] text-secondary-fixed" />
-              <span>Book Room Safely</span>
+              <span>Book room</span>
             </button>
           </div>
         </div>

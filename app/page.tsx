@@ -371,40 +371,40 @@ function StudentHomeDiscoveryContent() {
       />
 
       {/* 🚀 MAIN CONTENT */}
-      <main id="main-content" className="w-full pt-[75px] bg-surface flex-1">
+      <main id="main-content" className="cn-home w-full pt-[75px] bg-surface flex-1">
         {/* EDITORIAL HERO + DARK-GLASS DISCOVERY DOCK (SANDWICH LAYOUT) */}
-        <section className="relative isolate overflow-hidden bg-slate-950">
+        <section className="cn-home-hero relative isolate bg-slate-950">
           <img
-            src="/images/hostels/photo-1522708323590-d24dbb6b0267.jpg"
+            src="/images/hostels/campus-hero-bedroom.webp"
             alt=""
             width={1600}
             height={900}
             fetchPriority="high"
-            className="absolute inset-0 -z-20 h-full w-full object-cover object-center"
+            className="cn-home-hero-photo absolute inset-0 -z-20 h-full w-full object-cover"
           />
-          <div className="absolute inset-0 -z-10 bg-gradient-to-r from-slate-950/95 via-slate-950/75 to-slate-950/30" />
-          <div className="mx-auto max-w-[1440px] px-margin pb-14 pt-10 text-white sm:pb-16 sm:pt-14">
+          <div className="cn-home-shade absolute inset-0 -z-10" />
+          <div className="cn-home-intro mx-auto max-w-[1440px] px-margin pb-14 pt-10 text-white sm:pb-16 sm:pt-14">
             <p className="mb-2 text-xs font-bold uppercase tracking-[0.18em] text-amber-300">CampusNest · UPSA</p>
-            <h1 className="max-w-2xl font-editorial-serif text-4xl font-bold leading-tight sm:text-5xl">Find your campus home</h1>
-            <p className="mt-3 max-w-lg text-sm leading-relaxed text-slate-200 sm:text-base">Discover verified hostels near UPSA that fit your budget and preferred location.</p>
+            <h1 className="max-w-2xl font-editorial-serif text-4xl font-bold leading-tight sm:text-5xl">Find your campus home here</h1>
+            <p className="mt-3 max-w-lg text-sm leading-relaxed text-slate-200 sm:text-base">Discover verified hostels near UPSA that fit your budget and preferred location around campus.</p>
           </div>
-        </section>
-        <div className="relative z-10 mx-auto -mt-7 max-w-[1440px] px-margin">
-          <HostelDiscoveryFilters
-            key={JSON.stringify(filters)}
-            value={filters}
-            onApply={(next) => {
-              setFilters(next);
-              document.getElementById("verified-listings")?.scrollIntoView({ behavior: "smooth", block: "start" });
-            }}
-          />
+        <div className="cn-home-discovery relative z-10 mx-auto max-w-[1440px] px-margin">
+            <HostelDiscoveryFilters
+              key={JSON.stringify(filters)}
+              value={filters}
+              onApply={(next) => {
+                setFilters(next);
+                document.getElementById("verified-listings")?.scrollIntoView({ behavior: "smooth", block: "start" });
+              }}
+            />
         </div>
-        <section id="verified-listings" className="w-full py-space-xl scroll-mt-20">
+        </section>
+        <section id="verified-listings" className="cn-listings w-full py-space-xl scroll-mt-20">
           <div className="mx-auto max-w-[1440px] px-margin space-y-space-lg">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-space-sm border-b border-surface-container pb-4">
+            <div className="cn-listings-heading flex flex-col sm:flex-row sm:items-end justify-between gap-space-sm border-b border-surface-container pb-4">
               <div>
                 <div className="flex items-center gap-space-xs font-label-md text-[12px] text-secondary font-semibold">
-                  <span className="h-2 w-2 rounded-full bg-secondary animate-pulse" /> Room listings
+                  <span className="h-2 w-2 rounded-full bg-secondary" /> Room listings
                 </div>
                 <h2 className="font-headline-lg text-headline-lg text-on-surface mt-1">
                   Student rooms near UPSA
@@ -511,7 +511,8 @@ function StudentHomeDiscoveryContent() {
                     "Est. " + Math.max(1, Math.ceil(distance / METERS_PER_WALK_MINUTE)) + " min to UPSA" };
                   const updatedAgo = formatRelativeTime(room.lastUpdatedAt);
                   const shownPrice = room.price;
-                  const shownPeriod = room.pricePeriod;                  const topAmenitiesSummary =
+                  const shownPeriod = room.pricePeriod;
+                  const topAmenitiesSummary =
                     room.amenities.slice(0, 2).join(" • ") || "Verified unit";
 
                   const agentPhone = room.agent?.phone || SUPPORT_PHONE_E164;
@@ -523,7 +524,7 @@ function StudentHomeDiscoveryContent() {
                   return (
                     <article
                       key={room.id}
-                      className="group flex flex-col rounded-xl bg-surface-container-lowest p-space-md shadow-md transition-shadow hover:shadow-xl border border-surface-container"
+                      className="cn-listing-card group flex flex-col rounded-xl bg-surface-container-lowest p-space-md shadow-md transition-shadow hover:shadow-xl border border-surface-container"
                     >
                       {/* Photo Container */}
                       <div className="relative h-48 w-full overflow-hidden rounded-lg bg-surface-container">
@@ -547,7 +548,7 @@ function StudentHomeDiscoveryContent() {
                           </span>
                           <span className="inline-flex items-center gap-1 rounded-md border border-outline-variant/60 bg-surface-container-lowest/95 px-2.5 py-0.5 font-label-md text-[11px] font-semibold text-on-surface backdrop-blur-md">
                             <AppIcon name="verified_user" className="text-[12px] text-secondary" />
-                            Verified · {updatedAgo}
+                        Verified
                           </span>
                           {room.videos && room.videos.length > 0 && (
                             <span className="inline-flex items-center gap-1 rounded-md border border-secondary/30 bg-primary-container/90 px-2.5 py-0.5 font-label-md text-[11px] font-semibold text-secondary-fixed backdrop-blur-md">
@@ -576,7 +577,7 @@ function StudentHomeDiscoveryContent() {
                       </div>
 
                       {/* Content Body */}
-                      <div className="mt-space-sm flex flex-col flex-1 justify-between gap-space-sm">
+                      <div className="cn-card-body mt-space-sm flex flex-col flex-1 justify-between gap-space-sm">
                         <div>
                           <div className="flex items-center justify-between gap-2">
                             <span className="inline-flex items-center gap-1 rounded-md bg-secondary-container/30 px-2 py-0.5 font-label-md text-[11px] text-secondary font-semibold border border-secondary/20">
@@ -596,6 +597,7 @@ function StudentHomeDiscoveryContent() {
                           <p className="font-body-sm text-[12px] text-on-surface-variant line-clamp-1">
                             {room.roomType} • {room.hostel.addressDescription}
                           </p>
+                          <p className="mt-1 text-xs text-on-surface-variant">Updated {updatedAgo}</p>
 
                           {/* Amenities Chips */}
                           <div className="mt-space-sm flex flex-wrap gap-1.5">
@@ -696,7 +698,7 @@ function StudentHomeDiscoveryContent() {
         </section>
 
         {/* 🔒 HOW ESCROW & AGENTS WORK (3 STEPS) */}
-        <section id="how-escrow-works" className="scroll-mt-20 border-y border-surface-container bg-surface-container-low py-10">
+        <section id="how-escrow-works" className="cn-how scroll-mt-20 border-y border-surface-container bg-surface-container-low py-10">
           <div className="mx-auto max-w-[1440px] px-margin">
             <h2 className="font-headline-lg text-on-surface">How CampusNest works</h2>
             <div className="mt-5 grid gap-4 md:grid-cols-3">

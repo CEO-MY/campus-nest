@@ -1050,7 +1050,7 @@ export default function HostelManagerOperationsCenter() {
         </div>
 
         {/* Navigation Bars (equal 16px side margins & consistent 6px vertical rhythm) */}
-        <nav className="flex-1 px-4 py-5 flex flex-col gap-1.5 overflow-y-auto">
+                <nav className="cn-manager-nav flex-1 px-4 py-5 flex flex-col gap-1.5 overflow-y-auto">
           {NAV_TABS.map((tab) => {
             const active = activeTab === tab.id;
             return (
@@ -1117,7 +1117,7 @@ export default function HostelManagerOperationsCenter() {
       {/* ================================================================= */}
       <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
         {/* Top Bar */}
-        <header className="bg-surface-container-lowest/90 backdrop-blur-md border-b border-surface-container sticky top-0 z-30">
+      <header className="cn-workspace-header bg-surface-container-lowest/90 backdrop-blur-md border-b border-surface-container sticky top-0 z-30">
           <div className="px-5 sm:px-8 lg:px-10 h-16 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
               <Link href="/" className="lg:hidden shrink-0">
@@ -1213,7 +1213,7 @@ export default function HostelManagerOperationsCenter() {
           </div>
 
           {/* Mobile Tab Bar */}
-          <div className="lg:hidden px-5 pb-3 overflow-x-auto">
+          <div className="cn-manager-mobile-nav lg:hidden px-5 pb-3 overflow-x-auto">
             <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-surface-container-low border border-surface-container">
               {NAV_TABS.map((tab) => {
                 const active = activeTab === tab.id;
@@ -1244,9 +1244,9 @@ export default function HostelManagerOperationsCenter() {
         </header>
 
         {/* Main Workspace Canvas */}
-        <main className="px-5 py-7 sm:px-8 sm:py-8 lg:px-10 space-y-7 max-w-[1360px] w-full mx-auto">
+      <main className="cn-workspace cn-manager-workspace px-5 py-7 sm:px-8 sm:py-8 lg:px-10 space-y-7 max-w-[1360px] w-full mx-auto">
           {/* Natural Page Header (Sits directly on canvas without heavy enclosing box) */}
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div className="cn-workspace-intro flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div className="space-y-1">
               <div className="flex items-center gap-2.5 flex-wrap">
                 <h1 className="font-headline-md text-2xl sm:text-[26px] font-bold text-on-surface tracking-tight">
@@ -1288,7 +1288,7 @@ export default function HostelManagerOperationsCenter() {
           </div>
 
           {/* Clean 4-Metric Row (Airy padding, soft 1px border, zero loud micro-badges) */}
-          <section className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+          <section className="cn-manager-stats grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
             <div className="bg-surface-container-lowest rounded-2xl p-5 border border-surface-container shadow-[0_1px_2px_rgba(11,28,48,0.04)] flex flex-col justify-between space-y-3">
               <div className="flex items-center justify-between text-on-surface-variant">
                 <span className="text-xs font-medium">Bed occupancy</span>
@@ -2301,7 +2301,7 @@ export default function HostelManagerOperationsCenter() {
                       </div>
                     </div>
 
-                    <div className="overflow-x-auto">
+                    <div className="cn-workspace-table overflow-x-auto">
                       <table className="w-full text-left border-collapse text-xs">
                         <thead>
                           <tr className="border-b border-surface-container text-on-surface-variant font-medium">
@@ -2479,7 +2479,7 @@ export default function HostelManagerOperationsCenter() {
               </button>
             </div>
 
-            <form onSubmit={handleCreateRoom} className="space-y-4">
+                <form onSubmit={handleCreateRoom} className="cn-workspace-form space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-on-surface mb-1.5">
@@ -2659,7 +2659,7 @@ export default function HostelManagerOperationsCenter() {
               </button>
             </div>
 
-            <form onSubmit={handleSaveRoomEdit} className="space-y-4">
+                <form onSubmit={handleSaveRoomEdit} className="cn-workspace-form space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-on-surface mb-1.5">

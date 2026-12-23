@@ -225,7 +225,7 @@ function LoginContent() {
   };
 
   return (
-    <div className="min-h-[100dvh] bg-surface flex flex-col justify-between px-4 py-3">
+    <div className="cn-login-shell min-h-[100dvh] bg-surface flex flex-col justify-between px-4 py-3">
       {/* Compact Top Bar */}
       <header className="w-full max-w-md mx-auto flex items-center justify-between">
         <Link
@@ -237,14 +237,23 @@ function LoginContent() {
         </Link>
 
         <span className="inline-flex items-center gap-1.5 font-label-mono text-[10px] text-secondary bg-secondary-container/40 px-2.5 py-1 rounded-full font-bold uppercase tracking-wider">
-          <span className="w-1.5 h-1.5 rounded-full bg-secondary animate-pulse" />
-          SMS OTP Auth
+          <span className="w-1.5 h-1.5 rounded-full bg-secondary" />
+          CampusNest Ghana
         </span>
       </header>
 
-      {/* Centered Single-Column Card */}
-      <main className="w-full max-w-md mx-auto my-auto py-2">
-        <div className="bg-surface-container-lowest rounded-2xl shadow-lg border border-surface-container p-5 sm:p-6 space-y-4">
+      <aside className="cn-login-story" aria-label="About CampusNest">
+        <img src="/images/hostels/photo-1522708323590-d24dbb6b0267.jpg" alt="" />
+        <div className="cn-login-story-copy">
+          <p>CampusNest · UPSA</p>
+          <h2>Find your campus home here.</h2>
+          <span>Explore student accommodation near campus and manage your CampusNest activity.</span>
+        </div>
+      </aside>
+
+      {/* Sign-in card */}
+      <main className="cn-flow cn-login w-full max-w-md mx-auto my-auto py-2">
+        <div className="cn-login-card bg-surface-container-lowest rounded-2xl shadow-lg border border-surface-container p-5 sm:p-6 space-y-4">
           {/* 2-Step Visual Flow Progress */}
           <div className="flex items-center justify-between pb-3 border-b border-surface-container text-xs font-label-mono">
             <button

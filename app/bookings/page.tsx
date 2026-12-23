@@ -73,16 +73,16 @@ export default function StudentBookingsPage() {
     <div className="min-h-screen bg-surface text-on-surface flex flex-col">
       <PublicTopBar activeTab="bookings" />
 
-      <main className="flex-1 max-w-4xl w-full mx-auto px-4 pt-24 pb-10 space-y-6">
+      <main className="cn-flow cn-bookings flex-1 max-w-4xl w-full mx-auto px-4 pt-24 pb-10 space-y-6">
         <div>
-          <p className="font-label-mono text-[11px] uppercase tracking-wider text-secondary font-bold">
-            Student Pass Hub
+          <p className="cn-page-label">
+            Student workspace
           </p>
           <h1 className="font-headline-lg text-2xl font-extrabold text-on-surface mt-1">
-            My Hostel Bookings &amp; Check-In Passes
+            My bookings
           </h1>
-          <p className="text-xs text-on-surface-variant mt-1">
-            Show your Porter Check-In PIN at the hostel gate when collecting your room key.
+          <p className="cn-page-description">
+            Find your hostel bookings and check-in passes here.
           </p>
         </div>
 
@@ -98,7 +98,7 @@ export default function StudentBookingsPage() {
             {error}
           </div>
         ) : bookings.length === 0 ? (
-          <div className="bg-surface-container-lowest rounded-2xl border border-surface-container p-10 text-center space-y-3 shadow-xs">
+          <div className="cn-bookings-empty bg-surface-container-lowest rounded-2xl border border-surface-container p-10 text-center space-y-3 shadow-xs">
             <AppIcon name="hotel" className="text-4xl text-on-surface-variant" />
             <h2 className="font-headline-sm text-base font-bold text-on-surface">
               No hostel bookings yet
@@ -127,7 +127,7 @@ export default function StudentBookingsPage() {
               return (
                 <div
                   key={b.id}
-                  className="bg-surface-container-lowest rounded-2xl border border-surface-container p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  className="cn-booking-card bg-surface-container-lowest rounded-2xl border border-surface-container p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                 >
                   <div className="flex items-start gap-3.5 min-w-0">
                     {/* eslint-disable-next-line @next/next/no-img-element */}

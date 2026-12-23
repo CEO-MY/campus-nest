@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { CustomSelect } from "@/components/CustomSelect";
+import { AppIcon } from "@/components/AppIcon";
 import { DISCOVERY_AMENITIES, DISCOVERY_AREAS, DISCOVERY_ROOM_TYPES, DiscoveryFilters,
   EMPTY_DISCOVERY_FILTERS, WALK_LIMITS } from "@/lib/hostel-discovery";
 
@@ -13,6 +15,7 @@ export function HostelDiscoveryFilters({
 }) {
   const [draft, setDraft] = useState<DiscoveryFilters>(value ?? EMPTY_DISCOVERY_FILTERS);
   const [error, setError] = useState("");
+  const moreFilters = useRef<HTMLDetailsElement>(null);
   const update = (key: "area" | "walkMinutes" | "minPrice" | "maxPrice", value: string) =>
     setDraft((previous) => ({ ...previous, [key]: value }));
   const toggle = (key: "roomTypes" | "amenities", value: string) =>
@@ -37,49 +40,72 @@ export function HostelDiscoveryFilters({
     </div>
   );
   return (
-    <form id="hostel-search" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xl sm:p-6" onSubmit={(event) => {
+    <form id="hostel-search" className="cn-search cn-home-search-panel" style={{ width: "min(100%, max(24rem, 50%))" }} onSubmit={(event) => {
       event.preventDefault();
       if (draft.minPrice && draft.maxPrice && Number(draft.minPrice) > Number(draft.maxPrice)) {
-        setError("Maximum budget must be at least the minimum budget."); return;
+        setError("Maximum budget must be at least the minimum budget.");
+        if (moreFilters.current) moreFilters.current.open = true;
+        return;
       }
       setError(""); onApply(draft);
     }}>
-      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-xl font-bold text-slate-900">Find rooms near UPSA</h2>
-        <button type="button" className="text-sm font-semibold text-emerald-800 underline underline-offset-4" onClick={() => {
+      <div className="cn-search-heading">
+        <div className="cn-search-heading-copy">
+          <span className="cn-search-heading-icon" aria-hidden="true"><AppIcon name="search" /></span>
+          <div>
+            <h2>Search rooms</h2>
+            <p>Find a place that fits your campus day.</p>
+          </div>
+        </div>
+        <button type="button" className="cn-search-clear" onClick={() => {
           setDraft(EMPTY_DISCOVERY_FILTERS); setError(""); onApply(EMPTY_DISCOVERY_FILTERS);
         }}>Clear filters</button>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <label className="space-y-1.5 text-sm font-semibold text-slate-800">Preferred area
-          <select className={control} value={draft.area} onChange={(e) => update("area", e.target.value)}>
-            <option value="">All areas</option>
-            {DISCOVERY_AREAS.map((area) => <option key={area.value} value={area.value}>{area.label}</option>)}
-          </select>
-        </label>
-        <label className="space-y-1.5 text-sm font-semibold text-slate-800">Distance to UPSA
-          <select className={control} value={draft.walkMinutes} onChange={(e) => update("walkMinutes", e.target.value)}>
-            <option value="">Any distance</option>
-            {WALK_LIMITS.map((minutes) => <option key={minutes} value={minutes}>Up to {minutes} min walk</option>)}
-          </select>
-        </label>
-        <fieldset className="min-w-0 sm:col-span-2 lg:col-span-2">
+      <div className="cn-search-primary">
+        <div className="cn-search-field">
+          <label htmlFor="discovery-area">Preferred area</label>
+          <CustomSelect
+            id="discovery-area"
+            ariaLabel="Preferred area"
+            value={draft.area}
+            onChange={(value) => update("area", value)}
+            options={[{ value: "", label: "All areas" }, ...DISCOVERY_AREAS]}
+            leadingIcon="location_on"
+            buttonClassName="cn-discovery-trigger"
+            menuClassName="cn-discovery-menu"
+          />
+        </div>
+        <div className="cn-search-field">
+          <label htmlFor="discovery-distance">Distance to UPSA</label>
+          <CustomSelect
+            id="discovery-distance"
+            ariaLabel="Distance to UPSA"
+            value={draft.walkMinutes}
+            onChange={(value) => update("walkMinutes", value)}
+            options={[{ value: "", label: "Any distance" }, ...WALK_LIMITS.map((minutes) => ({
+              value: String(minutes), label: `Up to ${minutes} min walk`,
+            }))]}
+            leadingIcon="schedule"
+            buttonClassName="cn-discovery-trigger"
+            menuClassName="cn-discovery-menu"
+          />
+        </div>
+      </div>
+      <details ref={moreFilters} className="cn-search-more">
+        <summary>More filters{draft.roomTypes.length + draft.amenities.length ? ` (${draft.roomTypes.length + draft.amenities.length} selected)` : ""}</summary>
+        <div className="cn-search-extra">
+        <fieldset className="min-w-0">
           <legend className="mb-1.5 text-sm font-semibold text-slate-800">Budget in GHS</legend>
           <div className="grid grid-cols-2 gap-2">
             <input aria-label="Minimum budget in GHS" type="number" min="0" placeholder="Minimum" className={control} value={draft.minPrice} onChange={(e) => update("minPrice", e.target.value)} />
             <input aria-label="Maximum budget in GHS" type="number" min="0" placeholder="Maximum" className={control} value={draft.maxPrice} onChange={(e) => update("maxPrice", e.target.value)} />
           </div>
         </fieldset>
-      </div>
-      <div className="mt-4 hidden border-t border-slate-200 pt-4 sm:block">{choices}</div>
-      <details className="mt-4 border-t border-slate-200 pt-3 sm:hidden">
-        <summary className="cursor-pointer text-sm font-semibold text-emerald-800">More filters{draft.roomTypes.length + draft.amenities.length ? ` (${draft.roomTypes.length + draft.amenities.length} selected)` : ""}</summary>
-        <div className="mt-3">{choices}</div>
+        {choices}
+        </div>
       </details>
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-xl text-xs text-slate-600">Walking time is estimated from straight-line distance to UPSA Main Gate. Actual routes may differ. Prices use the listing’s stated period.</p>
-        <button type="submit" className="min-h-11 w-full rounded-lg bg-emerald-700 px-6 font-bold text-white hover:bg-emerald-800 sm:w-auto">Find rooms</button>
-      </div>
+      <button type="submit" className="cn-search-submit"><AppIcon name="search" /> Find rooms</button>
+      <p className="cn-search-note">Walking time is estimated from straight-line distance to UPSA Main Gate. Actual routes may differ. Prices use the listing’s stated period.</p>
       {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
     </form>
   );

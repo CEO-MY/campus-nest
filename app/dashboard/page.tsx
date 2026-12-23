@@ -923,7 +923,7 @@ export default function AgentMissionControl() {
       {/* ================================================================= */}
       {/* TOP FIELD COMMAND BAR                                             */}
       {/* ================================================================= */}
-      <header className="sticky top-0 z-40 bg-surface/90 backdrop-blur-xl border-b border-surface-container shadow-[0_1px_8px_rgba(11,28,48,0.04)]">
+      <header className="cn-workspace-header sticky top-0 z-40 bg-surface/90 backdrop-blur-xl border-b border-surface-container shadow-[0_1px_8px_rgba(11,28,48,0.04)]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           {/* Left: Brand + Duty Pill */}
           <div className="flex items-center gap-3 min-w-0">
@@ -1042,9 +1042,9 @@ export default function AgentMissionControl() {
       {/* ================================================================= */}
       {/* MAIN MISSION WORKSPACE                                            */}
       {/* ================================================================= */}
-      <main className="max-w-6xl w-full mx-auto px-4 sm:px-6 pt-5 sm:pt-7 space-y-6">
+          <main className="cn-workspace cn-agent-workspace max-w-6xl w-full mx-auto px-4 sm:px-6 pt-5 sm:pt-7 space-y-6">
         {/* DARK NAVY MISSION HERO BANNER */}
-        <section className="rounded-3xl bg-primary-container text-on-primary p-5 sm:p-7 shadow-md border border-white/10 relative overflow-hidden">
+        <section className="cn-agent-overview rounded-3xl bg-primary-container text-on-primary p-5 sm:p-7 shadow-md border border-white/10 relative overflow-hidden">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
             <div className="space-y-2 max-w-xl">
               <div className="flex items-center gap-2 flex-wrap">
@@ -1106,7 +1106,7 @@ export default function AgentMissionControl() {
           </div>
 
           {/* 4 COMPACT STAT STRIP INSIDE HERO */}
-          <div className="mt-6 pt-5 border-t border-white/10 grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="cn-agent-stats mt-6 pt-5 border-t border-white/10 grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="rounded-2xl bg-white/[0.06] border border-white/10 p-3.5">
               <span className="font-label-mono text-[10px] uppercase tracking-wider text-primary-fixed-dim block">
                 Live listings
@@ -1706,7 +1706,7 @@ export default function AgentMissionControl() {
               </button>
             </div>
 
-            <form onSubmit={handleCreateRoom} className="space-y-5">
+                  <form onSubmit={handleCreateRoom} className="cn-workspace-form space-y-5">
               {/* Step 1: Property */}
               <div className="space-y-2.5">
                 <span className="font-label-mono text-[10px] uppercase tracking-wider text-secondary font-bold block">
@@ -2024,7 +2024,7 @@ export default function AgentMissionControl() {
               </button>
             </div>
 
-            <form onSubmit={handleSaveRoomEdit} className="space-y-4">
+                  <form onSubmit={handleSaveRoomEdit} className="cn-workspace-form space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-on-surface mb-1.5">
